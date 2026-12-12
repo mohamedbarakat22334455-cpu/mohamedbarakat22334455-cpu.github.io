@@ -49,7 +49,7 @@
     sandwichEvery: [12.0, 18.0],
     coinValue: 1,
     trickCoins: 0,
-    runnerX: 108,
+    runnerX: 130,
     groundAt: 0.800,        // feet line as a fraction of canvas height
     maxDt: 1 / 30
   };
@@ -594,9 +594,10 @@
     if (dim) g.globalAlpha = dim;
 
     if (pose === 'slide') {
-      /* lying low, feet first */
-      g.rotate(-1.15);
-      g.translate(6 * s, -4 * s);
+      /* squash low and lean in: a duck, not a fall */
+      g.translate(2 * s, 0);
+      g.scale(1.10, 0.44);
+      g.rotate(-0.16);
     } else if (pose === 'jump') {
       lean = -0.12;
     } else if (pose === 'fall') {
@@ -810,7 +811,7 @@
       /* rider */
       g.save();
       g.translate(-2 * s, -40 * s + bob);
-      g.fillStyle = '#F2E3C8';
+      g.fillStyle = '#8FB3AA';
       g.beginPath(); g.ellipse(0, -8 * s, 9 * s, 11 * s, 0, 0, 7); g.fill();
       g.fillStyle = '#B9793F';
       g.beginPath(); g.arc(2 * s, -22 * s, 7 * s, 0, 7); g.fill();
@@ -841,7 +842,7 @@
       const footX = Math.sin(ph) * 12 * s;
       const footY = -Math.max(0, Math.sin(ph)) * 12 * s;
       limb(0, hipY, footX * 0.45 + 2 * s, (hipY + footY) * 0.5, footX, footY,
-        5 * s, kind === 0 ? '#5B6470' : '#3B4A5A');
+        5 * s, kind === 0 ? '#5B6470' : '#2F4B6E');
       g.fillStyle = '#3A2A20';
       g.beginPath();
       g.ellipse(footX + 2 * s, footY + 1.2 * s, 4.2 * s, 2.2 * s, 0, 0, 7);
@@ -849,7 +850,7 @@
     }
 
     /* body */
-    g.fillStyle = kind === 0 ? '#E4EAF0' : '#D9CBB4';
+    g.fillStyle = kind === 0 ? '#F4EFE2' : '#BCD4E9';
     g.beginPath();
     const bw = kind === 0 ? 13 * s : 9 * s;
     g.moveTo(-bw * 0.8, shY);
@@ -1626,12 +1627,19 @@
     g.fillRect(0, H - 70, W, 70);
   }
 
+  /* Three separate lanes. They never share ground: each one sits in its own
+     depth band (feet higher on screen = further back) at its own scale, so the
+     uncle, the slipper and the donkey stay three readable people at any
+     chase level instead of merging into a crowd. */
   function chaserLayout() {
     const back = clamp(1 - G.gap, 0, 1);
+    /* a diagonal queue: each one is further back in depth (higher feet, smaller
+       scale, a touch dimmer) and in his own lane, so all three stay readable
+       even when they are on top of you. */
     return [
-      { kind: 0, x: -6 + back * 116, s: 0.80 + back * 0.20 },
-      { kind: 1, x: -74 + back * 174, s: 0.76 + back * 0.20 },
-      { kind: 2, x: -148 + back * 238, s: 0.74 + back * 0.20 }
+      { kind: 0, x: 6 + back * 88,   lift: 0,  s: 0.88 + back * 0.04, dim: 1 },
+      { kind: 2, x: -34 + back * 84, lift: 21, s: 0.72 + back * 0.03, dim: 0.98 },
+      { kind: 1, x: -70 + back * 84, lift: 42, s: 0.76 + back * 0.03, dim: 0.95 }
     ];
   }
 
@@ -1640,13 +1648,15 @@
     const phase = G.dist * 0.055;
     for (let i = list.length - 1; i >= 0; i--) {
       const c = list[i];
-      if (c.x < -110) continue;
+      if (c.x < -95) continue;
+      const feet = GROUND - c.lift;
       /* shadow */
-      g.fillStyle = 'rgba(50,30,18,0.18)';
+      g.fillStyle = 'rgba(50,30,18,0.16)';
       g.beginPath();
-      g.ellipse(c.x, GROUND + 2, 22 * c.s * K, 5 * c.s * K, 0, 0, 7);
+      g.ellipse(c.x, feet + 2, 20 * c.s * K, 4.6 * c.s * K, 0, 0, 7);
       g.fill();
-      drawChaser(c.kind, c.x, GROUND, c.s * K, phase + i * 1.1, G.t, 1);
+      /* a hair darker the further back, for depth */
+      drawChaser(c.kind, c.x, feet, c.s * K, phase + i * 1.1, G.t, c.dim);
     }
   }
 
@@ -1730,8 +1740,8 @@
     if (G.mode === 'caught') {
       const k = clamp(G.caughtT / 0.55, 0, 1);
       const c = chaserLayout()[0];
-      const gx = lerp(c.x, T.runnerX - 16, k);
-      drawChaser(0, gx, GROUND, 1.02, G.dist * 0.02, G.t, 1);
+      const gx = lerp(c.x, T.runnerX - 22, k);
+      drawChaser(c.kind, gx, GROUND - c.lift, c.s * K * 1.02, G.dist * 0.02, G.t, 1);
     }
 
     drawParticles();
