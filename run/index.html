@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#F2A65A">
+<meta name="description" content="اجري يا وحش: اجري بالعيش قبل الأذان، والشيال وراك.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="اجري يا وحش">
+<title>اجري يا وحش</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+
+  <!-- ================= HUD ================= -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top">
+      <div class="pill" id="pill-coins">
+        <span class="coin-ico" aria-hidden="true"></span>
+        <span id="hud-coins">0</span>
+      </div>
+      <div class="pill" id="pill-meters">
+        <span id="hud-meters">0</span><span class="unit">م</span>
+      </div>
+    </div>
+    <div class="breath">
+      <div class="breath-track"><div class="breath-fill" id="breath-fill"></div></div>
+      <div class="breath-label">نفسك</div>
+    </div>
+    <div id="hint" class="hint"></div>
+  </div>
+
+  <!-- ================= START ================= -->
+  <div id="screen-start" class="screen screen-center">
+    <div class="logo">
+      <div class="logo-line1">اجري يا</div>
+      <div class="logo-line2">وحش</div>
+    </div>
+    <p class="tagline">رحت تجيب العيش… والأذان قرب.<br>والشارع كله وراك.</p>
+
+    <div class="how">
+      <div class="how-row"><span class="how-key">دوس</span><span>تنط</span></div>
+      <div class="how-row"><span class="how-key">دوس مرتين</span><span>تتزحلق تحت الغسيل</span></div>
+    </div>
+
+    <button id="btn-play" class="btn btn-primary">يلا اجري</button>
+    <div class="start-foot">
+      <button id="btn-chars" class="btn btn-ghost">الشخصيات</button>
+      <button id="btn-sound" class="btn btn-icon" aria-label="الصوت">🔊</button>
+    </div>
+    <div class="best" id="start-best"></div>
+  </div>
+
+  <!-- ================= GAME OVER ================= -->
+  <div id="screen-over" class="screen screen-center hidden">
+    <div class="over-title">مسكوك!</div>
+    <div class="over-line" id="over-line">هات العيش يا واد!</div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-num" id="over-coins">0</div>
+        <div class="stat-lbl">جنيه</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num" id="over-meters">0</div>
+        <div class="stat-lbl">متر</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num" id="over-time">0</div>
+        <div class="stat-lbl">ثانية</div>
+      </div>
+    </div>
+    <div class="best" id="over-best"></div>
+    <div class="unlock-nudge hidden" id="over-nudge"></div>
+
+    <button id="btn-again" class="btn btn-primary">جيم واحد كمان</button>
+    <div class="start-foot">
+      <button id="btn-chars2" class="btn btn-ghost">الشخصيات</button>
+      <button id="btn-home" class="btn btn-ghost">الأول</button>
+    </div>
+  </div>
+
+  <!-- ================= CHARACTERS ================= -->
+  <div id="screen-chars" class="screen hidden">
+    <div class="sheet-head">
+      <h1>الشخصيات</h1>
+      <div class="wallet"><span class="coin-ico" aria-hidden="true"></span><span id="wallet-coins">0</span></div>
+    </div>
+    <div class="cards" id="cards"></div>
+    <button id="btn-chars-back" class="btn btn-primary">رجوع</button>
+  </div>
+
+  <!-- ================= UNLOCK ================= -->
+  <div id="screen-unlock" class="screen screen-center hidden">
+    <div class="unlock-kicker">فتحت شخصية جديدة</div>
+    <div class="unlock-name" id="unlock-name">—</div>
+    <canvas id="unlock-art" class="unlock-art" width="240" height="240"></canvas>
+    <p class="unlock-desc" id="unlock-desc"></p>
+    <button id="btn-unlock-ok" class="btn btn-primary">تمام</button>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
