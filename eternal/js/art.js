@@ -4,17 +4,52 @@
   var A = (E.art = {});
   var FONT = '"Noto Kufi Arabic","Noto Naskh Arabic","Segoe UI",system-ui,-apple-system,sans-serif';
 
-  A.text = function (t, x, y, size, color, weight, align, alpha) {
-    ctx.save();
+  var textCache = {}, textScale = 0;
+  function fontStr(size, weight) {
+    return (weight || 400) + ' ' + size + 'px ' + FONT;
+  }
+  /* Arabic shaping + font fallback is expensive per frame, so each string is
+     rendered once into a small canvas and then blitted. */
+  A.text = function (t, x, y, size, color, weight, align, alpha, nocache) {
+    var sc = E.dpr * E.scale;
+    if (sc !== textScale) { textCache = {}; textScale = sc; }
+    var a = align || 'center';
+    if (nocache) {
+      ctx.save();
+      ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+      ctx.fillStyle = color; ctx.font = fontStr(size, weight);
+      ctx.textAlign = a; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+      ctx.fillText(t, x, y);
+      ctx.restore();
+      return;
+    }
+    var key = t + '|' + size + '|' + color + '|' + (weight || 400) + '|' + a;
+    var ent = textCache[key];
+    if (!ent) {
+      ctx.save();
+      ctx.font = fontStr(size, weight);
+      var w = ctx.measureText(t).width;
+      ctx.restore();
+      var pad = 8;
+      var cw = Math.ceil(w * sc) + pad * 2, chh = Math.ceil(size * 1.6 * sc) + pad * 2;
+      var cvs = document.createElement('canvas');
+      cvs.width = Math.max(2, cw); cvs.height = Math.max(2, chh);
+      var g = cvs.getContext('2d');
+      g.scale(sc, sc);
+      g.font = fontStr(size, weight); g.fillStyle = color;
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
+      g.fillText(t, cw / (2 * sc), chh / (2 * sc));
+      ent = textCache[key] = { c: cvs, w: cvs.width / sc, h: cvs.height / sc };
+    }
+    /* nothing is allowed to run off the screen, whatever the string */
+    var w = ent.w, hh = ent.h;
+    if (w > E.W - 16) { var k = (E.W - 16) / w; w *= k; hh *= k; }
+    var dx = a === 'right' ? x : (a === 'left' ? x - w : x - w / 2);
     ctx.globalAlpha = alpha === undefined ? 1 : alpha;
-    ctx.fillStyle = color;
-    ctx.font = (weight || 400) + ' ' + size + 'px ' + FONT;
-    ctx.textAlign = align || 'center';
-    ctx.textBaseline = 'middle';
-    ctx.direction = 'rtl';
-    ctx.fillText(t, x, y);
-    ctx.restore();
+    ctx.drawImage(ent.c, dx, y - hh / 2, w, hh);
+    ctx.globalAlpha = 1;
   };
+
   A.rrect = function (x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -351,7 +386,7 @@
     ctx.save();
     ctx.translate(x, y); ctx.scale(s, s);
     var sealed = mode === 'sealed', broken = mode === 'shattered';
-    var stone = sealed ? '#1d3348' : '#3b2a1a';
+    var stone = sealed ? '#1d3348' : (broken ? '#2e2b28' : '#3b2a1a');
     var edge = sealed ? 'rgba(160,215,255,0.6)' : 'rgba(226,176,96,0.62)';
     var lit = sealed ? 'rgba(190,230,255,0.40)' : 'rgba(240,196,120,0.45)';
     // steps
@@ -495,17 +530,23 @@
   };
 
   /* ================= hazards ================= */
+  var shadowSprite = null;
   A.shadow = function (x, y, t, seed) {
+    if (!shadowSprite) {
+      shadowSprite = document.createElement('canvas');
+      shadowSprite.width = shadowSprite.height = 72;
+      var sg = shadowSprite.getContext('2d');
+      var grd0 = sg.createRadialGradient(36, 36, 3, 36, 36, 34);
+      grd0.addColorStop(0, 'rgba(4,0,10,0.98)');
+      grd0.addColorStop(0.6, 'rgba(16,4,30,0.92)');
+      grd0.addColorStop(1, 'rgba(8,0,18,0)');
+      sg.fillStyle = grd0;
+      sg.beginPath(); sg.arc(36, 36, 34, 0, 6.2832); sg.fill();
+    }
     ctx.save();
     ctx.translate(x, y);
     var r = 26;
-    // body
-    var grd = ctx.createRadialGradient(0, 0, 3, 0, 0, r);
-    grd.addColorStop(0, 'rgba(4,0,10,0.98)');
-    grd.addColorStop(0.6, 'rgba(16,4,30,0.92)');
-    grd.addColorStop(1, 'rgba(8,0,18,0)');
-    ctx.fillStyle = grd;
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.2832); ctx.fill();
+    ctx.drawImage(shadowSprite, -r - 8, -r - 8, (r + 8) * 2, (r + 8) * 2);
     // smoky edge
     ctx.strokeStyle = 'rgba(96,40,150,0.35)'; ctx.lineWidth = 2;
     for (var i = 0; i < 3; i++) {

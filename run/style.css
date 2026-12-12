@@ -96,9 +96,20 @@ html,body{
   line-height:1;
 }
 
+.pause-btn{
+  position:absolute; top:calc(8px + var(--safe-top)); left:50%; transform:translateX(-50%);
+  width:34px; height:34px; border-radius:50%; padding:0;
+  background:rgba(30,18,12,.42); border:1.5px solid rgba(255,240,214,.28);
+  display:flex; align-items:center; justify-content:center; gap:3px;
+  pointer-events:auto; z-index:6; -webkit-tap-highlight-color:transparent;
+}
+.pause-btn i{ width:3.5px; height:13px; background:#FFF3DC; border-radius:1px; display:block; }
+.pause-btn:active{ background:rgba(30,18,12,.62); }
 .hint{
   align-self:center;
-  margin-top:6px;
+  margin-top:14px;
+  max-width:calc(100% - 24px);
+  display:flex; align-items:center; gap:8px;
   font-size:15px; font-weight:700;
   color:#FFF8EC;
   background:rgba(28,20,16,.50);
@@ -193,10 +204,29 @@ html,body{
 .start-foot .btn-ghost{ flex:1 1 auto; }
 
 .best{
-  margin-top:16px; color:#D9C4A4; font-size:14px; font-weight:500;
+  margin-top:6px; color:#FFF1DA; font-size:17px; font-weight:700;
   min-height:20px;
+  text-shadow:0 2px 0 rgba(60,20,8,.5), 0 5px 14px rgba(0,0,0,.4);
 }
-.best b{ color:#FFD98A; }
+.best b{ color:#FFDE96; font-weight:800; }
+
+.name-row{
+  display:flex; align-items:center; gap:8px; justify-content:center;
+  margin:10px auto 4px; width:100%; max-width:330px;
+}
+.name-row.hidden{ display:none; }
+.name-input{
+  flex:1 1 auto; min-width:0;
+  background:rgba(28,18,12,.55); color:#FFF8EC;
+  border:1.5px solid rgba(255,220,160,.45); border-radius:12px;
+  padding:9px 12px; font-size:16px; font-family:inherit; font-weight:700;
+  text-align:center;
+}
+.name-input::placeholder{ color:rgba(255,240,214,.55); font-weight:600; }
+.btn-name{
+  flex:0 0 auto; border:0; border-radius:12px; padding:10px 14px;
+  background:#F5C542; color:#3A2410; font-family:inherit; font-size:15px; font-weight:800;
+}
 
 /* ===================== Game over ===================== */
 .over-title{
@@ -296,3 +326,57 @@ html,body{
 }
 .unlock-art{ width:200px; height:200px; margin:6px 0 2px; }
 .unlock-desc{ color:#E4D0B2; font-size:15px; margin:0 0 16px; }
+
+/* gesture cue inside the hint: one dot for a tap, two for a double tap */
+.gesture{ display:inline-flex; align-items:center; gap:4px; flex:0 0 auto; }
+.gesture i{
+  width:11px; height:11px; border-radius:50%;
+  background:#F5C542; display:block;
+  animation: tapDot 1.1s ease-in-out infinite;
+}
+.gesture i:nth-child(2){ animation-delay:.22s; }
+.gesture.double i:nth-child(2){ animation-delay:.55s; }
+@keyframes tapDot{
+  0%,100%{ transform:scale(.62); opacity:.45; }
+  35%{ transform:scale(1.12); opacity:1; }
+  60%{ transform:scale(.9); opacity:.85; }
+}
+
+/* the catch, drawn edge to edge so it is part of the screen, not a pasted picture */
+.over-art{
+  width:100vw; max-width:none; height:auto;
+  margin:0 0 4px; display:block;
+  -webkit-mask-image:linear-gradient(180deg,#000 90%,rgba(0,0,0,0) 100%);
+  mask-image:linear-gradient(180deg,#000 90%,rgba(0,0,0,0) 100%);
+}
+.over-title{ margin-top:-6px; }
+
+/* ---- the card that decides whether he taps again ---- */
+.over-hero{
+  display:flex; align-items:flex-end; justify-content:center; gap:6px;
+  margin:0 0 0;
+}
+.over-hero span:first-child{
+  font-size:74px; font-weight:700; color:#FFF8EC; line-height:.95;
+  font-variant-numeric: tabular-nums;
+  text-shadow:0 4px 0 #8A3F1E, 0 10px 24px rgba(0,0,0,.45);
+}
+.over-hero .hero-unit{
+  font-size:24px; font-weight:700; color:#FFE3A8;
+  padding-bottom:11px;
+  text-shadow:0 2px 0 rgba(0,0,0,.4);
+}
+.over-sub{
+  display:flex; align-items:center; justify-content:center; gap:6px;
+  margin:6px 0 10px;
+  color:#F3E0C4; font-size:17px; font-weight:600;
+  font-variant-numeric: tabular-nums;
+}
+.over-sub .dot{ opacity:.5; margin:0 2px; }
+.over-delta{
+  min-height:26px; margin:2px 0 4px;
+  font-size:21px; font-weight:800; line-height:1.25;
+  color:#FFD3BE; text-shadow:0 2px 0 rgba(60,20,8,.55), 0 6px 16px rgba(0,0,0,.45);
+}
+.over-delta.good{ color:#FFF0C4; }
+.over-best-line{ color:#FFEFD2; }

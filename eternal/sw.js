@@ -1,8 +1,10 @@
 /* ETERNAL :: offline shell. Navigation = network-first with cached fallback; assets = cache-first. */
-const VERSION = 'eternal-v4';
+const VERSION = 'eternal-v7';
 const SHELL = [
   './', './index.html', './app.css', './manifest.webmanifest',
-  './js/core.js', './js/art.js', './js/era1.js', './js/era2.js', './js/ui.js',
+  './js/core.js', './js/audio.js', './js/art.js', './js/art2.js', './js/bg2.js', './js/engine.js',
+  './js/era1.js', './js/era2.js', './js/era3.js', './js/era4.js',
+  './js/era5.js', './js/era6.js', './js/era7.js', './js/boss.js', './js/ui.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png'
 ];
@@ -14,9 +16,8 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) => Promise.all(
-      keys.filter((k) => k.indexOf('eternal-') === 0 && k !== VERSION).map((k) => caches.delete(k))
-    ))
-      .then(() => self.clients.claim())
+      keys.filter((k) => k !== VERSION && k.indexOf('eternal-') === 0).map((k) => caches.delete(k))
+    )).then(() => self.clients.claim())
   );
 });
 

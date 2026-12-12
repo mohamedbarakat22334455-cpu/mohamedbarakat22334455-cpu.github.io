@@ -4,6 +4,8 @@
   E.W = 390;                       // fixed logical width (mobile-first)
   E.H = 844;                       // logical height, recomputed on resize
   E.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  // render scale: full on capable devices, stepped down once if frames come in slow
+  E.quality = 1;
   var cv = (E.cv = document.getElementById('game'));
   var ctx = (E.ctx = cv.getContext('2d', { alpha: false }));
 
@@ -19,13 +21,25 @@
   E.resize = function () {
     var cw = cv.clientWidth || window.innerWidth;
     var ch = cv.clientHeight || window.innerHeight;
-    E.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    E.dpr = Math.min(window.devicePixelRatio || 1, 2) * E.quality;
     cv.width = Math.round(cw * E.dpr);
     cv.height = Math.round(ch * E.dpr);
     E.scale = cw / E.W;
     E.H = ch / E.scale;
     E.viewH = E.H;
     if (E.scene && E.scene.resize) E.scene.resize();
+  };
+  /* re-back the canvas at a new device pixel ratio without touching the layout
+     or the scene state (used by the quality watchdog, mid-play) */
+  E.rebacking = function () {
+    var cw = cv.clientWidth || window.innerWidth;
+    var ch = cv.clientHeight || window.innerHeight;
+    E.dpr = Math.min(window.devicePixelRatio || 1, 2) * E.quality;
+    cv.width = Math.round(cw * E.dpr);
+    cv.height = Math.round(ch * E.dpr);
+    E.scale = cw / E.W;
+    E.H = ch / E.scale;
+    E.viewH = E.H;
   };
   E.begin = function () {
     ctx.setTransform(E.dpr * E.scale, 0, 0, E.dpr * E.scale, 0, 0);
@@ -125,11 +139,22 @@
 
   /* ---------- loop ---------- */
   var last = 0;
+  var ftimes = [];                       // rolling frame times for the quality watchdog
   function frame(t) {
     if (!last) last = t;
-    var dt = (t - last) / 1000;
+    var raw = (t - last) / 1000;
+    var dt = raw;
     last = t;
     if (dt > 1 / 25) dt = 1 / 25;       // clamp: stable on slow devices
+    // if the device cannot hold ~42fps at full resolution, drop the render scale once
+    if (raw > 0 && raw < 0.5 && E.time > 1.2 && E.quality > 0.7) {
+      ftimes.push(raw);
+      if (ftimes.length > 28) {
+        ftimes.sort(function (a, b) { return a - b; });
+        if (ftimes[14] > 0.026) { E.quality = 0.7; E.rebacking(); }
+        ftimes.length = 0;
+      }
+    }
     if (dt < 0) dt = 0;
     E.time += dt;
     E.begin();

@@ -34,7 +34,8 @@
       <div class="breath-track"><div class="breath-fill" id="breath-fill"></div></div>
       <div class="breath-label">نفسك</div>
     </div>
-    <div id="hint" class="hint"></div>
+    <div id="hint" class="hint"><span class="gesture" id="hint-gesture"></span><span id="hint-text"></span></div>
+    <button id="btn-pause" class="pause-btn" aria-label="وقفة"><i></i><i></i></button>
   </div>
 
   <!-- ================= START ================= -->
@@ -60,26 +61,21 @@
 
   <!-- ================= GAME OVER ================= -->
   <div id="screen-over" class="screen screen-center hidden">
+    <canvas id="over-art" class="over-art" width="300" height="200"></canvas>
     <div class="over-title">مسكوك!</div>
     <div class="over-line" id="over-line">هات العيش يا واد!</div>
 
-    <div class="stats">
-      <div class="stat">
-        <div class="stat-num" id="over-coins">0</div>
-        <div class="stat-lbl">جنيه</div>
-      </div>
-      <div class="stat">
-        <div class="stat-num" id="over-meters">0</div>
-        <div class="stat-lbl">متر</div>
-      </div>
-      <div class="stat">
-        <div class="stat-num" id="over-time">0</div>
-        <div class="stat-lbl">ثانية</div>
-      </div>
-    </div>
+    <div class="over-hero"><span id="over-meters">0</span><span class="hero-unit">متر</span></div>
+    <div class="over-sub"><span id="over-time">0</span> ثانية<span class="dot">·</span><span id="over-coins">0</span><span class="coin-ico" aria-hidden="true"></span></div>
+
+    <div class="over-delta" id="over-delta"></div>
     <div class="best" id="over-best"></div>
     <div class="unlock-nudge hidden" id="over-nudge"></div>
 
+    <div class="name-row hidden" id="name-row">
+      <input id="name-input" class="name-input" type="text" maxlength="14" placeholder="اسمك إيه؟" autocomplete="off" inputmode="text">
+      <button id="btn-name-ok" class="btn-name">سجّله</button>
+    </div>
     <button id="btn-again" class="btn btn-primary">جيم واحد كمان</button>
     <div class="start-foot">
       <button id="btn-chars2" class="btn btn-ghost">الشخصيات</button>

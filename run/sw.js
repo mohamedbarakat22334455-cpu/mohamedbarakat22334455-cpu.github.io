@@ -3,7 +3,7 @@
    the phone is online, with the cached shell as the offline fallback.
    Everything else is cache-first (the whole game is a fixed set of files). */
 
-const VERSION = 'v1.0.1';
+const VERSION = 'v2.2.0';
 const CACHE = 'run-ya-wahsh-' + VERSION;
 
 const SHELL = [

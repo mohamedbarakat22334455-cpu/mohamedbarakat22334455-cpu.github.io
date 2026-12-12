@@ -1,233 +1,144 @@
-/* ETERNAL :: era 1 — the pharaoh's gate */
+/* ETERNAL :: age 1 — Egypt, 3000 BC. The gate is found; the sand answers. */
 (function () {
-  var E = window.E, ctx = E.ctx, A = E.art;
+ var E = window.E, A = E.art, ctx = E.ctx;
 
-  var s = (E.scenes.era1 = {});
-  s.enter = function () {
-    var H = E.H;
-    this.worldH = H * 2.4;
-    this.bg = A.pharaohBG(this.worldH);
-    this.p = { x: E.W / 2, y: this.worldH - 96, vx: 0, vy: 0, moving: 0 };
-    this.flame = 100;
-    this.cam = this.worldH - H;
-    this.shake = 0;
-    this.t = 0;
-    this.dead = 0;
-    this.gate = { x: E.W / 2, y: 118 };
-    this.parts = [];
-    this.burst = 0;
-    this.motes = [];
-    for (var i = 0; i < 17; i++) {
-      this.motes.push({
-        x: E.rand(38, E.W - 38),
-        y: E.rand(230, this.worldH - 140),
-        a: 1, ph: E.rand(0, 6.28)
-      });
-    }
-    this.shadows = [];
-    this.spawnT = 0;
-    this.dust = [];
-    for (var d = 0; d < 34; d++) this.dust.push({ x: E.rand(0, E.W), y: E.rand(0, H), s: E.rand(0.3, 1), v: E.rand(4, 14) });
-    this.vign = document.createElement('canvas');
-    this.vign.width = Math.ceil(E.W); this.vign.height = Math.ceil(H);
-    var g = this.vign.getContext('2d');
-    var grd = g.createRadialGradient(E.W / 2, H * 0.45, H * 0.18, E.W / 2, H * 0.5, H * 0.72);
-    grd.addColorStop(0, 'rgba(0,0,0,0)');
-    grd.addColorStop(1, 'rgba(0,0,0,0.95)');
-    g.fillStyle = grd; g.fillRect(0, 0, E.W, H);
+ E.scenes.era1 = E.makeEra({
+ key: 'era1', era: 1, pal: 'egypt',
+ card: ['العهد الأول', 'مصر', '٣٠٠٠ ق.م'],
+ meter: ['#ff7a2f', '#ffd98a'], drain: 3.2, speed: 172, worldMul: 2.45,
+ gateY: 150,
+ question: 'أين تضع اللهب؟',
+ optA: { label: 'تُغلِق البوابة', color: '#ffc86e' },
+ optB: { label: 'تُحرِّر الطفل', color: '#aad7ff' },
+ hint: 'اسحب إصبعك للحركة',
+ tapHint: 'اضغط لتنثر الرمل',
+ tapIcon: true, tapCd: 3.0,
+ deadText: 'انطفأ اللهب',
 
-    var self = this;
-    E.onPointerDown(function () { if (self.dead) E.go('era1'); });
-  };
-  s.resize = function () { E.go('era1'); };
+ bg: function (worldH) { return A.pharaohBG(worldH); },
 
-  s.spawnShadow = function () {
-    var p = this.p, ang = E.rand(-2.6, -0.5), r = E.rand(250, 400);
-    var x = E.clamp(p.x + Math.cos(ang) * r, 34, E.W - 34);
-    var y = E.clamp(p.y + Math.sin(ang) * r, 90, this.worldH - 20);
-    if (Math.random() < 0.25) { // sometimes from behind, so you cannot simply run
-      var a2 = E.rand(0.4, 2.7);
-      x = E.clamp(p.x + Math.cos(a2) * r, 34, E.W - 34);
-      y = E.clamp(p.y + Math.abs(Math.sin(a2)) * r, 90, this.worldH - 20);
-    }
-    this.shadows.push({ x: x, y: y, seed: E.rand(0, 6.28), vx: 0, vy: 0, cool: 0 });
-  };
+ init: function (s) {
+ s.motes = [];
+ for (var i = 0; i < 10; i++) s.motes.push({ x: E.rand(38, E.W - 38), y: E.rand(240, s.worldH - 140), a: 1, ph: E.rand(0, 6.28) });
+ s.shadows = [];
+ s.spawnT = 0;
+ s.bursts = [];
+ s.dust = [];
+ for (var d = 0; d < 34; d++) s.dust.push({ x: E.rand(0, E.W), y: E.rand(0, E.H), s: E.rand(0.3, 1), v: E.rand(4, 14) });
+ },
 
-  s.update = function (dt) {
-    var p = this.p, I = E.input;
-    this.t += dt;
-    if (this.dead) {
-      this.dead -= dt;
-      if (this.dead <= 0) E.go('era1');
-      return;
-    }
-    // ---- movement (floating stick) ----
-    var spd = 172;
-    var tx = I.down ? I.dx / 52 : 0, ty = I.down ? I.dy / 52 : 0;
-    var m = Math.sqrt(tx * tx + ty * ty);
-    if (m > 1) { tx /= m; ty /= m; m = 1; }
-    p.vx = E.lerp(p.vx, tx * spd, 1 - Math.pow(0.0008, dt));
-    p.vy = E.lerp(p.vy, ty * spd, 1 - Math.pow(0.0008, dt));
-    p.x += p.vx * dt; p.y += p.vy * dt;
-    p.moving = E.lerp(p.moving, Math.min(1, Math.sqrt(p.vx * p.vx + p.vy * p.vy) / 90), dt * 6);
-    p.x = E.clamp(p.x, 26, E.W - 26);
-    p.y = E.clamp(p.y, 150, this.worldH - 26);
+ spawn: function (s, dt, prog) {
+ s.spawnT -= dt;
+ var want = 2 + Math.floor(prog * 4);
+ if (s.shadows.length < want && s.spawnT <= 0) {
+ var p = s.p, ang = E.rand(-2.6, -0.5), r = E.rand(250, 400);
+ var x = E.clamp(p.x + Math.cos(ang) * r, 34, E.W - 34);
+ var y = E.clamp(p.y + Math.sin(ang) * r, 90, s.worldH - 20);
+ if (Math.random() < 0.25) {
+ var a2 = E.rand(0.4, 2.7);
+ x = E.clamp(p.x + Math.cos(a2) * r, 34, E.W - 34);
+ y = E.clamp(p.y + Math.abs(Math.sin(a2)) * r, 90, s.worldH - 20);
+ }
+ s.shadows.push({ x: x, y: y, seed: E.rand(0, 6.28), vx: 0, vy: 0, cool: 0, stun: 0 });
+ s.spawnT = 0.9;
+ }
+ },
 
-    // ---- camera ----
-    var target = E.clamp(p.y - E.H * 0.62, 0, this.worldH - E.H);
-    this.cam = E.lerp(this.cam, target, 1 - Math.pow(0.002, dt));
+ haz: function (s, sh, dt) {
+ var p = s.p;
+ sh.cool = Math.max(0, sh.cool - dt);
+ sh.stun = Math.max(0, (sh.stun || 0) - dt);
+ var dx = p.x - sh.x, dy = p.y - sh.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+ var sp = (118 + s.prog * 92) * (sh.cool > 0 || sh.stun > 0 ? 0.15 : 1);
+ sh.vx = E.lerp(sh.vx, (dx / d) * sp, dt * 2.2);
+ sh.vy = E.lerp(sh.vy, (dy / d) * sp, dt * 2.2);
+ sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+ /* keep them from stacking into one wall of black */
+ for (var j = 0; j < s.shadows.length; j++) {
+ var o = s.shadows[j];
+ if (o === sh) continue;
+ var ox = sh.x - o.x, oy = sh.y - o.y, od = Math.sqrt(ox * ox + oy * oy);
+ if (od < 46 && od > 0.1) { sh.x += (ox / od) * 22 * dt; sh.y += (oy / od) * 22 * dt; }
+ }
+ if (sh.cool <= 0 && d < 25) {
+ s.light = Math.max(0, s.light - 18);
+ sh.cool = 1.6; s.shake = 9; s.hitFlash = 1;
+ sh.x -= (dx / d) * 46; sh.y -= (dy / d) * 46;
+ for (var k = 0; k < 10; k++) s.parts.push({ x: p.x, y: p.y, vx: E.rand(-70, 70), vy: E.rand(-70, 70), life: 0.6, c: 'rgba(150,90,200,' });
+ }
+ if (d > 900) return false;
+ return true;
+ },
 
-    // ---- flame ----
-    this.flame -= dt * 0.95;
-    this.burst = Math.max(0, this.burst - dt * 2);
-    if (this.flame <= 0) {
-      this.flame = 0;
-      this.dead = 1.7;
-      return;
-    }
+ pick: function (s, dt) {
+ for (var i = 0; i < s.motes.length; i++) {
+ var mo = s.motes[i];
+ if (mo.a > 0 && E.dist(mo.x, mo.y, s.p.x, s.p.y) < 27) {
+ mo.a = 0; s.light = Math.min(100, s.light + 13); s.flash = 1;
+ for (var q = 0; q < 14; q++) s.parts.push({ x: mo.x, y: mo.y, vx: E.rand(-90, 90), vy: E.rand(-90, 90), life: 0.7, c: 'rgba(255,200,110,' });
+ }
+ }
+ },
+ drawPick: function (s) {
+ for (var i = 0; i < s.motes.length; i++) {
+ var mo = s.motes[i];
+ if (mo.a > 0) A.mote(mo.x, mo.y, s.t + mo.ph, 'rgba(255,190,80,0.9)');
+ }
+ },
 
-    // ---- progress drives pressure ----
-    var prog = E.clamp(1 - (p.y - 150) / (this.worldH - 246), 0, 1);
+ tap: function (s, x, y) {
+ s.tapCd = 3.0;
+ s.bursts.push({ x: x, y: y, r: 8, life: 0.55 });
+ for (var i = 0; i < s.shadows.length; i++) {
+ var sh = s.shadows[i], d = E.dist(sh.x, sh.y, x, y);
+ if (d < 165) {
+ var k = 1 / (d || 1);
+ sh.x += (sh.x - x) * k * 90; sh.y += (sh.y - y) * k * 90;
+ sh.stun = 1.5;
+ }
+ }
+ for (var q = 0; q < 26; q++) {
+ var a = Math.random() * 6.2832, sp = E.rand(60, 190);
+ s.parts.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.7, c: 'rgba(255,205,130,' });
+ }
+ s.flash = 0.7;
+ },
 
-    // ---- shadows ----
-    this.spawnT -= dt;
-    var want = 2 + Math.floor(prog * 4);
-    if (this.shadows.length < want && this.spawnT <= 0) { this.spawnShadow(); this.spawnT = 0.9; }
-    for (var i = 0; i < this.shadows.length; i++) {
-      var sh = this.shadows[i];
-      sh.cool = Math.max(0, sh.cool - dt);
-      var dx = p.x - sh.x, dy = p.y - sh.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-      var sp = (58 + prog * 52) * (sh.cool > 0 ? 0.2 : 1);
-      sh.vx = E.lerp(sh.vx, (dx / d) * sp, dt * 2.2);
-      sh.vy = E.lerp(sh.vy, (dy / d) * sp, dt * 2.2);
-      sh.x += sh.vx * dt; sh.y += sh.vy * dt;
-      // keep them from stacking into one blob
-      for (var j = 0; j < i; j++) {
-        var o = this.shadows[j];
-        var ox = sh.x - o.x, oy = sh.y - o.y, od = Math.sqrt(ox * ox + oy * oy);
-        if (od < 46 && od > 0.1) { sh.x += (ox / od) * 22 * dt; sh.y += (oy / od) * 22 * dt; }
-      }
-      if (sh.cool <= 0 && E.dist(sh.x, sh.y, p.x, p.y) < 25) {
-        this.flame = Math.max(0, this.flame - 15);
-        sh.cool = 1.6; this.shake = 9;
-        sh.x -= (dx / d) * 46; sh.y -= (dy / d) * 46;
-        for (var k = 0; k < 10; k++) this.parts.push({ x: p.x, y: p.y, vx: E.rand(-70, 70), vy: E.rand(-70, 70), life: 0.6, c: 'rgba(150,90,200,' });
-      }
-      if (E.dist(sh.x, sh.y, p.x, p.y) > 900) { this.shadows.splice(i, 1); i--; }
-    }
+ drawWorld: function (s) {
+ for (var ty = 180; ty < s.worldH; ty += 300) {
+ if (ty > s.cam - 80 && ty < s.cam + E.H + 80) {
+ A.torch(50, ty, s.t, true);
+ A.torch(E.W - 50, ty + 150, s.t, true);
+ }
+ }
+ /* sand bursts */
+ for (var i = 0; i < s.bursts.length; i++) {
+ var b = s.bursts[i];
+ b.r += 260 * 0.016; b.life -= 0.016;
+ ctx.strokeStyle = 'rgba(255,215,150,' + Math.max(0, b.life) + ')';
+ ctx.lineWidth = 3;
+ ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.2832); ctx.stroke();
+ }
+ for (var j = s.bursts.length - 1; j >= 0; j--) if (s.bursts[j].life <= 0) s.bursts.splice(j, 1);
+ },
 
-    // ---- motes ----
-    for (var mi = 0; mi < this.motes.length; mi++) {
-      var mo = this.motes[mi];
-      if (mo.a <= 0) continue;
-      if (E.dist(mo.x, mo.y, p.x, p.y) < 27) {
-        mo.a = 0; this.flame = Math.min(100, this.flame + 17); this.burst = 1;
-        for (var q = 0; q < 14; q++) this.parts.push({ x: mo.x, y: mo.y, vx: E.rand(-90, 90), vy: E.rand(-90, 90), life: 0.7, c: 'rgba(255,200,110,' });
-      }
-    }
+ drawHaz: function (s) {
+ for (var i = 0; i < s.shadows.length; i++) A.shadow(s.shadows[i].x, s.shadows[i].y, s.t, s.shadows[i].seed);
+ },
 
-    // ---- particles ----
-    for (var pi = this.parts.length - 1; pi >= 0; pi--) {
-      var pt = this.parts[pi];
-      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
-      pt.vx *= 0.94; pt.vy *= 0.94;
-      pt.life -= dt;
-      if (pt.life <= 0) this.parts.splice(pi, 1);
-    }
-    if (this.parts.length > 160) this.parts.splice(0, this.parts.length - 160);
-    this.shake = Math.max(0, this.shake - dt * 26);
+ gateArt: function (s) { A.gate(s.gate.x, s.gate.y, 1, 'intact', s.t); },
+ vesselArt: function (s) { A.child(s.vessel.x, s.vessel.y, 2.35, false, s.t, 1); },
+ drawPlayer: function (s) { A.hero(s.p.x, s.p.y, s.t, s.light, 'egypt', s.p.moving); },
 
-    // ---- arrival ----
-    if (p.y <= 190) E.go('decision', { flame: this.flame });
-  };
+ screenFx: function (s) {
+ for (var di = 0; di < s.dust.length; di++) {
+ var du = s.dust[di];
+ du.y -= du.v * 0.1; if (du.y < -6) { du.y = E.H + 6; du.x = E.rand(0, E.W); }
+ ctx.fillStyle = 'rgba(255,215,160,' + (0.10 + du.s * 0.10) + ')';
+ ctx.fillRect(du.x, du.y, 1.4, 1.4);
+ }
+ },
 
-  s.draw = function () {
-    var H = E.H, p = this.p, cam = this.cam;
-    E.clear('#07060a');
-    ctx.save();
-    var sx = this.shake ? E.rand(-this.shake, this.shake) * 0.35 : 0;
-    ctx.translate(sx, -cam);
-    ctx.drawImage(this.bg, 0, 0, E.W, this.worldH);
-
-    // wall torches (only the ones in view)
-    for (var ty = 180; ty < this.worldH; ty += 300) {
-      if (ty > cam - 80 && ty < cam + E.H + 80) {
-        A.torch(50, ty, this.t, true);
-        A.torch(E.W - 50, ty + 150, this.t, true);
-      }
-    }
-    // gate at the far end
-    A.gate(this.gate.x, this.gate.y, 1, 'intact', this.t);
-
-    // motes
-    for (var i = 0; i < this.motes.length; i++) {
-      var mo = this.motes[i];
-      if (mo.a <= 0) continue;
-      A.mote(mo.x, mo.y, this.t + mo.ph, 'rgba(255,190,80,0.9)');
-    }
-    // shadows
-    for (var si = 0; si < this.shadows.length; si++) {
-      var sh = this.shadows[si];
-      A.shadow(sh.x, sh.y, this.t, sh.seed);
-    }
-    // particles
-    for (var pi = 0; pi < this.parts.length; pi++) {
-      var pt = this.parts[pi];
-      ctx.fillStyle = pt.c + (pt.life * 0.9) + ')';
-      ctx.fillRect(pt.x - 1.5, pt.y - 1.5, 3, 3);
-    }
-    // player
-    if (!this.dead) A.guardian(p.x, p.y, this.t, this.flame, 'pharaoh', p.moving);
-    ctx.restore();
-
-    // drifting dust in the air (screen space)
-    for (var di = 0; di < this.dust.length; di++) {
-      var du = this.dust[di];
-      du.y -= du.v * 0.016 * 6; if (du.y < -6) { du.y = H + 6; du.x = E.rand(0, E.W); }
-      ctx.fillStyle = 'rgba(255,215,160,' + (0.10 + du.s * 0.10) + ')';
-      ctx.fillRect(du.x, du.y, 1.4, 1.4);
-    }
-
-    // ---- screen-space: darkness closes in as the flame dies ----
-    var dark = 0.24 + (1 - this.flame / 100) * 0.55;
-    ctx.globalAlpha = E.clamp(dark, 0.22, 0.86);
-    ctx.drawImage(this.vign, 0, 0);
-    ctx.globalAlpha = 1;
-
-    // flame meter (bottom, above safe area)
-    var bw = 150, bx = E.W / 2 - bw / 2, by = H - 44;
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    A.rrect(bx, by, bw, 7, 4); ctx.fill();
-    var fw = (bw - 2) * (this.flame / 100);
-    var grd = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-    grd.addColorStop(0, '#ff7a2f'); grd.addColorStop(1, '#ffd98a');
-    ctx.fillStyle = grd;
-    A.rrect(bx + 1, by + 1, Math.max(2, fw), 5, 3); ctx.fill();
-    E.blob(bx + bw - 4, by + 3, 12 + this.burst * 12, 'rgba(255,180,80,0.8)', 0.7 + this.burst * 0.3);
-
-    // era card on arrival
-    if (this.t < 3.6) {
-      var a = Math.min(1, Math.min(this.t / 0.7, (3.6 - this.t) / 0.9));
-      var cg = ctx.createLinearGradient(0, H * 0.34, 0, H * 0.34 + 84);
-      cg.addColorStop(0, 'rgba(0,0,0,0)');
-      cg.addColorStop(0.5, 'rgba(0,0,0,' + (0.5 * a) + ')');
-      cg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = cg;
-      ctx.fillRect(0, H * 0.34, E.W, 84);
-      A.text('العهد الأول', E.W / 2, H * 0.34 + 30, 15, 'rgba(226,176,96,' + a + ')', 400);
-      A.text('مصر', E.W / 2, H * 0.34 + 60, 30, 'rgba(255,240,214,' + a + ')', 700);
-    }
-    if (this.t < 6.5) {
-      var a2 = Math.min(1, Math.min((this.t - 0.4) / 0.8, (6.5 - this.t) / 1.2));
-      if (a2 > 0) A.text('اسحب إصبعك للحركة', E.W / 2, H - 74, 13, 'rgba(255,240,214,' + (a2 * 0.75) + ')', 400);
-    }
-    if (this.dead) {
-      var da = E.clamp(1 - this.dead / 1.7, 0, 1);
-      ctx.fillStyle = 'rgba(0,0,0,' + (da * 0.9) + ')';
-      ctx.fillRect(0, 0, E.W, H);
-      A.text('انطفأ اللهب', E.W / 2, H / 2, 26, 'rgba(255,235,205,' + da + ')', 700);
-    }
-  };
-
-  E.debug = E.debug || {};
+ witnesses: [{ id: 'eg-scribe', x: 0.28, y: 0.40, name: 'الكاتب' }]
+ });
 })();
