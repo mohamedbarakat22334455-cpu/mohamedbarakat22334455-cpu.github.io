@@ -416,322 +416,6 @@
     }
   };
 
-  /* ============================================================ canvas + view */
-  const canvas = document.getElementById('game');
-  let g = canvas.getContext('2d', { alpha: false });
-  let W = 390, H = 844, DPR = 1, GROUND = 675;
-  let dprCap = 1.85, perfAcc = 0, perfN = 0;
-  let skyGrad = null, sunGrad = null, laneGrad = null, dangerGrad = null;
-  let skyCache = null;   /* the sky never changes: paint it once */
-  const BG = { far: null, mid: null, near: null };
-
-  const Cam = {
-    x: 0, y: 0, zoom: 1,
-    shake: 0, shakeX: 0, shakeY: 0,
-    bump: 0,          /* landing dip */
-    targetZoom: 1,
-    reset() { this.x = 0; this.y = 0; this.zoom = 1; this.shake = 0; this.bump = 0; this.targetZoom = 1; },
-    kick(power) { this.shake = Math.max(this.shake, power); },
-    update(dt, playerY, speed) {
-      /* follow a fraction of the jump so the world breathes with him */
-      const followY = -playerY * 0.16;
-      this.y = lerp(this.y, followY, 1 - Math.pow(0.001, dt));
-      this.bump = approach(this.bump, 0, dt * 60);
-      const speedK = clamp((speed - T.startSpeed) / (T.topSpeed - T.startSpeed), 0, 1);
-      this.targetZoom = 1 + speedK * 0.035;
-      this.zoom = lerp(this.zoom, this.targetZoom, 1 - Math.pow(0.02, dt));
-      if (this.shake > 0.05) {
-        this.shake = Math.max(0, this.shake - dt * 42);
-        this.shakeX = rnd(-this.shake, this.shake);
-        this.shakeY = rnd(-this.shake, this.shake);
-      } else { this.shakeX = 0; this.shakeY = 0; this.shake = 0; }
-    },
-    /* apply the camera to the context */
-    push() {
-      g.save();
-      g.translate(W / 2, H / 2);
-      g.scale(this.zoom, this.zoom);
-      g.translate(-W / 2, -H / 2);
-      g.translate(this.shakeX, this.shakeY + this.bump);
-    },
-    pop() { g.restore(); }
-  };
-
-  /* the background is soft art, so it is painted at half resolution and
-     stretched back up: a quarter of the fill cost, none of the detail lost */
-  const BG_S = 0.5;
-
-  function makeLayer(w, h) {
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(w * BG_S)); c.height = Math.max(1, Math.round(h * BG_S));
-    return c;
-  }
-
-  function resize() {
-    const rect = canvas.getBoundingClientRect();
-    DPR = Math.min(window.devicePixelRatio || 1, dprCap);
-    W = Math.max(280, Math.round(rect.width || window.innerWidth));
-    H = Math.max(420, Math.round(rect.height || window.innerHeight));
-    canvas.width = Math.round(W * DPR);
-    canvas.height = Math.round(H * DPR);
-    g.setTransform(DPR, 0, 0, DPR, 0, 0);
-    GROUND = Math.round(H * T.groundAt);
-
-    skyGrad = g.createLinearGradient(0, 0, 0, GROUND);
-    skyGrad.addColorStop(0, '#FFD292');
-    skyGrad.addColorStop(0.42, '#FFBB72');
-    skyGrad.addColorStop(0.78, '#F49A57');
-    skyGrad.addColorStop(1, '#E2813F');
-
-    const sx = W * 0.74, sy = H * 0.14;
-    sunGrad = g.createRadialGradient(sx, sy, 4, sx, sy, 132);
-    sunGrad.addColorStop(0, 'rgba(255,248,214,0.95)');
-    sunGrad.addColorStop(0.34, 'rgba(255,228,150,0.34)');
-    sunGrad.addColorStop(1, 'rgba(255,206,120,0)');
-
-    laneGrad = g.createLinearGradient(0, GROUND - 160, 0, GROUND + 34);
-    laneGrad.addColorStop(0, 'rgba(44,24,12,0)');
-    laneGrad.addColorStop(0.5, 'rgba(44,24,12,0.12)');
-    laneGrad.addColorStop(1, 'rgba(44,24,12,0.20)');
-
-    dangerGrad = g.createRadialGradient(W / 2, H / 2, H * 0.26, W / 2, H / 2, H * 0.62);
-    dangerGrad.addColorStop(0, 'rgba(0,0,0,0)');
-    dangerGrad.addColorStop(1, 'rgba(150,30,20,1)');
-
-    buildLayers();
-    buildSkyCache();
-  }
-
-  function buildSkyCache() {
-    const pad = 40;
-    const c = makeLayer(W + pad * 2, GROUND + pad * 2);
-    const x = c.getContext('2d');
-    /* draw in logical units: the canvas is half-res, the coordinates are not */
-    x.scale(BG_S, BG_S);
-    const grad = x.createLinearGradient(0, 0, 0, GROUND);
-    grad.addColorStop(0, '#FFD292');
-    grad.addColorStop(0.42, '#FFBB72');
-    grad.addColorStop(0.78, '#F49A57');
-    grad.addColorStop(1, '#E2813F');
-    x.fillStyle = grad;
-    x.fillRect(0, 0, W + pad * 2, GROUND + pad * 2);
-    const sx = W * 0.74 + pad, sy = H * 0.14 + pad;
-    const sg = x.createRadialGradient(sx, sy, 4, sx, sy, 132);
-    sg.addColorStop(0, 'rgba(255,248,214,0.95)');
-    sg.addColorStop(0.34, 'rgba(255,228,150,0.34)');
-    sg.addColorStop(1, 'rgba(255,206,120,0)');
-    x.fillStyle = sg;
-    x.beginPath(); x.arc(sx, sy, 132, 0, 7); x.fill();
-    x.fillStyle = '#FFF4CC';
-    x.beginPath(); x.arc(sx, sy, 28, 0, 7); x.fill();
-    skyCache = { c, pad };
-  }
-
-  /* ============================================================== background
-     Three tileable strips, drawn once and blitted. Same art language as v1,
-     plus clouds and birds so the sky is not dead.
-     ======================================================================== */
-  function buildLayers() {
-    const farH = Math.round(H * 0.36);
-    const midH = Math.round(H * 0.42);
-    const nearH = Math.round(H * 0.22);
-
-    /* the far skyline is gone on purpose: fewer things moving beats a
-       richer frame that stutters on a weak phone */
-    BG.far = null;
-
-    /* ---- mid: apartment blocks ---- */
-    {
-      const TW = 700, c = makeLayer(TW, midH), x = c.getContext('2d');
-      x.scale(BG_S, BG_S);
-      const R = mulberry32(29);
-      const walls = ['#CE8459', '#BE7050', '#D69467', '#B2664A', '#C98A63', '#C4764F', '#A9603F', '#D79C6B'];
-      const shut = ['#2F6E68', '#3E7F8C', '#8C5A3B', '#456B78'];
-      let px = 0;
-      while (px < TW) {
-        const w = 78 + R() * 62;
-        const h = midH * (0.60 + R() * 0.38);
-        const y0 = midH - h;
-        x.fillStyle = walls[(R() * walls.length) | 0];
-        x.fillRect(px, y0, w, h);
-        x.fillStyle = 'rgba(90,52,36,0.30)';
-        x.fillRect(px, y0, w, 5);
-        if (R() < 0.5) {
-          const dx = px + 12 + R() * (w - 30);
-          x.fillStyle = '#9AA6A2';
-          x.beginPath(); x.ellipse(dx, y0 - 8, 9, 7, -0.5, 0, 7); x.fill();
-          x.fillStyle = '#6E7A76'; x.fillRect(dx - 1, y0 - 5, 2, 7);
-        }
-        const cols = Math.max(2, Math.floor(w / 26));
-        const rows = Math.max(2, Math.floor(h / 34));
-        const cw = w / cols, ch = h / rows;
-        for (let r = 0; r < rows; r++) {
-          for (let cc = 0; cc < cols; cc++) {
-            const wx = px + cc * cw + cw * 0.22;
-            const wy = y0 + 10 + r * ch;
-            const ww = cw * 0.52, wh = ch * 0.52;
-            if (wy + wh > midH - 6) continue;
-            const open = R();
-            x.fillStyle = open < 0.28 ? '#3B2B22' : '#5E4A3C';
-            x.fillRect(wx, wy, ww, wh);
-            x.fillStyle = shut[(R() * shut.length) | 0];
-            x.fillRect(wx - 1.6, wy, 1.8, wh);
-            x.fillRect(wx + ww - 0.2, wy, 1.8, wh);
-            if (open > 0.72) { x.fillStyle = 'rgba(255,214,150,0.55)'; x.fillRect(wx + 1, wy + 1, ww - 2, wh - 2); }
-          }
-        }
-        if (R() < 0.55) {
-          const by = y0 + h * (0.35 + R() * 0.4);
-          x.fillStyle = 'rgba(80,46,32,0.35)';
-          x.fillRect(px + 4, by, w - 8, 4);
-          const clothes = ['#E4633F', '#F2E3C8', '#4F86C6', '#E9C46A', '#8FBF6A'];
-          let cx = px + 8;
-          while (cx < px + w - 12) {
-            const cwid = 7 + R() * 7, chh = 10 + R() * 12;
-            x.fillStyle = clothes[(R() * clothes.length) | 0];
-            x.globalAlpha = 0.9; x.fillRect(cx, by + 4, cwid, chh); x.globalAlpha = 1;
-            cx += cwid + 4 + R() * 6;
-          }
-        }
-        if (R() < 0.4) {
-          const ax = px + w * 0.6, ay = y0 + h * 0.15;
-          x.fillStyle = '#D9D2C4'; x.fillRect(ax, ay, 15, 11);
-          x.fillStyle = '#9AA09C'; x.fillRect(ax + 2, ay + 2, 11, 7);
-        }
-        /* a balcony slab with a railing, on some of them */
-        if (R() < 0.38) {
-          const by = y0 + h * (0.30 + R() * 0.42);
-          x.fillStyle = 'rgba(88,52,36,0.55)';
-          x.fillRect(px + 3, by, w - 6, 3);
-          x.fillStyle = 'rgba(70,44,32,0.40)';
-          for (let bx = px + 6; bx < px + w - 6; bx += 5) x.fillRect(bx, by - 7, 1.6, 7);
-          x.fillRect(px + 3, by - 8, w - 6, 1.6);
-        }
-        /* a water tank on the roof, now and then */
-        if (R() < 0.30) {
-          const tx = px + w * (0.2 + R() * 0.5), ty = y0 - 12;
-          x.fillStyle = '#8E9A9E'; x.fillRect(tx, ty, 13, 12);
-          x.fillStyle = '#6E7A7E'; x.fillRect(tx, ty, 13, 3);
-          x.fillStyle = '#7A8688'; x.fillRect(tx + 5, ty + 12, 3, 4);
-        }
-        px += w + 5 + R() * 12;
-      }
-      BG.mid = { c, TW, h: midH };
-    }
-
-    /* ---- near: shopfronts ---- */
-    {
-      const TW = 640, c = makeLayer(TW, nearH), x = c.getContext('2d');
-      x.scale(BG_S, BG_S);
-      const R = mulberry32(53);
-      let px = 0;
-      while (px < TW) {
-        const w = 96 + R() * 70;
-        const h = nearH * (0.58 + R() * 0.3);
-        const y0 = nearH - h;
-        x.fillStyle = ['#8E5238', '#7C4530', '#9A5C3E', '#6E3E2C'][(R() * 4) | 0];
-        x.fillRect(px, y0, w, h);
-        x.fillStyle = '#33241C';
-        x.fillRect(px + w * 0.12, y0 + h * 0.42, w * 0.5, h * 0.58);
-        x.fillStyle = 'rgba(255,214,150,0.35)';
-        x.fillRect(px + w * 0.16, y0 + h * 0.48, w * 0.42, h * 0.34);
-        const ay = y0 + h * 0.30;
-        const stripes = Math.max(3, Math.floor(w / 16));
-        for (let i = 0; i < stripes; i++) {
-          x.fillStyle = i % 2 ? '#EFE3CC' : (R() < 0.5 ? '#C0503A' : '#2F6E68');
-          x.fillRect(px + (i * w) / stripes, ay, w / stripes + 0.6, 13);
-        }
-        x.fillStyle = 'rgba(60,30,20,0.35)';
-        x.fillRect(px, ay + 13, w, 3);
-        x.strokeStyle = 'rgba(255,240,210,0.55)';
-        x.lineWidth = 2; x.lineCap = 'round';
-        const sx2 = px + w * 0.62;
-        for (let i = 0; i < 3; i++) {
-          x.beginPath();
-          x.moveTo(sx2, y0 + 12 + i * 6);
-          x.lineTo(sx2 + 12 + (i % 2) * 5, y0 + 12 + i * 6);
-          x.stroke();
-        }
-        px += w + 6 + R() * 14;
-      }
-      for (let k = 0; k < 3; k++) {
-        const tx = 40 + R() * (TW - 80);
-        x.fillStyle = '#6B4A32';
-        x.fillRect(tx, nearH * 0.28, 7, nearH * 0.72);
-        x.strokeStyle = '#3E7A4A'; x.lineWidth = 5; x.lineCap = 'round';
-        for (let i = 0; i < 6; i++) {
-          const a = -Math.PI / 2 + (i - 2.5) * 0.42;
-          x.beginPath();
-          x.moveTo(tx + 3, nearH * 0.30);
-          x.quadraticCurveTo(
-            tx + 3 + Math.cos(a) * 20, nearH * 0.30 + Math.sin(a) * 20,
-            tx + 3 + Math.cos(a) * 34, nearH * 0.30 + Math.sin(a) * 30 + 6
-          );
-          x.stroke();
-        }
-      }
-      BG.near = { c, TW, h: nearH };
-    }
-  }
-
-  function blitLayer(layer, scroll, parallax, baseY, alpha) {
-    if (!layer) return;
-    const TW = layer.TW;
-    let ox = -((scroll * parallax) % TW);
-    if (ox > 0) ox -= TW;
-    if (alpha != null) g.globalAlpha = alpha;
-    for (let x = ox; x < W; x += TW) {
-      g.drawImage(layer.c, Math.round(x), Math.round(baseY - layer.h), TW, layer.h);
-    }
-    if (alpha != null) g.globalAlpha = 1;
-  }
-
-  /* clouds drift on their own, birds cross now and then */
-  const Sky = {
-    clouds: [], birds: [],
-    init() {
-      this.clouds = [];
-      for (let i = 0; i < 4; i++) {
-        this.clouds.push({ x: rnd(0, W), y: rnd(H * 0.06, H * 0.26), s: rnd(0.6, 1.2), v: rnd(3, 8) });
-      }
-      this.birds = [];
-    },
-    update(dt, speed) {
-      for (const c of this.clouds) {
-        c.x -= (c.v + speed * 0.012) * dt;
-        if (c.x < -90) { c.x = W + rnd(20, 120); c.y = rnd(H * 0.06, H * 0.26); }
-      }
-      if (Math.random() < 0.06) this.birds.push({ x: W + 20, y: rnd(H * 0.08, H * 0.3), v: rnd(28, 46), ph: rnd(0, 6) });
-      for (let i = this.birds.length - 1; i >= 0; i--) {
-        const b = this.birds[i];
-        b.x -= (b.v + speed * 0.05) * dt;
-        b.ph += dt * 9;
-        if (b.x < -30) this.birds.splice(i, 1);
-      }
-    },
-    draw() {
-      for (const c of this.clouds) {
-        g.fillStyle = 'rgba(255,244,222,0.42)';
-        const s = c.s;
-        g.beginPath();
-        g.ellipse(c.x, c.y, 34 * s, 13 * s, 0, 0, 7);
-        g.ellipse(c.x + 22 * s, c.y + 3 * s, 24 * s, 10 * s, 0, 0, 7);
-        g.ellipse(c.x - 20 * s, c.y + 4 * s, 20 * s, 9 * s, 0, 0, 7);
-        g.fill();
-      }
-      g.strokeStyle = 'rgba(70,44,30,0.42)';
-      g.lineWidth = 2;
-      for (const b of this.birds) {
-        const w = Math.sin(b.ph) * 4;
-        g.beginPath();
-        g.moveTo(b.x - 6, b.y + w);
-        g.quadraticCurveTo(b.x - 2, b.y - 3, b.x, b.y);
-        g.quadraticCurveTo(b.x + 2, b.y - 3, b.x + 6, b.y + w);
-        g.stroke();
-      }
-    }
-  };
-
   /* ================================================================== the rig
      One skeleton, drawn in unit space (62px tall, feet at 0,0) and scaled by
      the caller. Squash and stretch happen at the feet, which is where weight
@@ -1148,1168 +832,983 @@
     g.restore();
   }
 
-  /* ============================================================== obstacles */
-  const OBS = {
-    tuktuk:  { w: 62, top: 44, low: 0, need: 'jump' },
-    cart:    { w: 56, top: 36, low: 0, need: 'jump' },
-    vendor:  { w: 42, top: 46, low: 0, need: 'jump' },
-    pothole: { w: 58, top: 8,  low: 0, need: 'jump' },
-    laundry: { w: 88, top: 96, low: 42, need: 'slide' },
-    awning:  { w: 80, top: 94, low: 40, need: 'slide' }
+  /* ==========================================================================
+     v3 — the road, seen from behind him.
+
+     The camera sits behind and above the runner, the road runs away from it in
+     three lanes, and the only decisions are which lane and jump or slide.
+     Everything is projected by hand: one focal length, one camera height.
+     ======================================================================== */
+
+  const canvas = document.getElementById('game');
+  let g = canvas.getContext('2d', { alpha: false });
+  let W = 390, H = 844, DPR = 1;
+  let dprCap = 1.85, perfAcc = 0, perfN = 0;
+
+  /* ---- the road, in world units ------------------------------------------ */
+  const LANE_W = 124;
+  const LANES = [-LANE_W, 0, LANE_W];
+  /* a wide road is free: shoulders either side of the outer lanes so the
+     runner never stands over the kerb when he is this close to the camera */
+  const ROAD_HALF = LANE_W * 1.5 + 48;
+  const FOCAL = 560;
+  const CAM_H = 300;
+  const CAM_BACK = 520;
+  const FAR_Z = 4600;
+  let HORIZON = 300;
+
+  const proj = (wx, wy, wz) => {
+    const dz = wz + CAM_BACK;
+    if (dz < 24) return null;
+    const s = FOCAL / dz;
+    return { x: W / 2 + wx * s, y: HORIZON + (CAM_H - wy) * s, s };
   };
 
-  function drawTuctuk(w, h, t) {
-    const bw = w * 0.94, left = -bw / 2, right = bw / 2;
-    const roofY = -h + 4, floorY = -12;
-    g.fillStyle = 'rgba(60,36,22,0.22)';
-    g.beginPath(); g.ellipse(0, 2, bw * 0.48, 5, 0, 0, 7); g.fill();
-    g.fillStyle = '#241C16';
-    g.beginPath(); g.arc(left + 15, -8, 8, 0, 7); g.fill();
-    g.beginPath(); g.arc(right - 17, -8, 8, 0, 7); g.fill();
-    g.fillStyle = '#6E6259';
-    g.beginPath(); g.arc(left + 15, -8, 2.8, 0, 7); g.fill();
-    g.beginPath(); g.arc(right - 17, -8, 2.8, 0, 7); g.fill();
-    g.fillStyle = '#3F9E52';
-    g.beginPath();
-    g.moveTo(left + 2, floorY);
-    g.lineTo(right - 6, floorY);
-    g.quadraticCurveTo(right + 2, floorY - 2, right + 1, floorY - 14);
-    g.lineTo(right - 5, roofY + 10);
-    g.lineTo(left + 4, roofY + 10);
-    g.quadraticCurveTo(left - 1, floorY - 20, left + 2, floorY);
-    g.closePath(); g.fill();
-    g.fillStyle = '#C0503A';
-    g.beginPath();
-    g.moveTo(left - 1, roofY + 12);
-    g.lineTo(right - 2, roofY + 12);
-    g.lineTo(right - 8, roofY);
-    g.lineTo(left + 7, roofY);
-    g.closePath(); g.fill();
-    g.fillStyle = '#2A3A2E';
-    g.beginPath();
-    g.moveTo(left + 8, roofY + 15);
-    g.lineTo(right - 8, roofY + 15);
-    g.lineTo(right - 10, floorY - 4);
-    g.lineTo(left + 9, floorY - 4);
-    g.closePath(); g.fill();
-    g.fillStyle = '#B9793F';
-    g.beginPath(); g.arc(right - 20, roofY + 22, 5.2, 0, 7); g.fill();
-    g.fillStyle = '#F2E3C8';
-    g.beginPath(); g.arc(right - 20, roofY + 23, 5.4, Math.PI * 1.02, Math.PI * 2.05); g.fill();
-    g.fillStyle = '#E4EAF0';
-    g.beginPath();
-    g.moveTo(right - 29, floorY - 5);
-    g.lineTo(right - 11, floorY - 5);
-    g.lineTo(right - 13, roofY + 27);
-    g.lineTo(right - 27, roofY + 27);
-    g.closePath(); g.fill();
-    g.fillStyle = '#F2E3C8';
-    g.fillRect(left + 2, floorY - 9, bw - 8, 3.4);
-    g.fillStyle = '#E9C46A';
-    g.beginPath(); g.arc(left + 13, floorY - 18, 3.2, 0, 7); g.fill();
-    g.strokeStyle = '#4A4038'; g.lineWidth = 1.8;
-    g.beginPath(); g.moveTo(right - 4, roofY + 16); g.lineTo(right + 6, roofY + 12); g.stroke();
-    const p = (t * 2) % 1;
-    g.fillStyle = 'rgba(210,200,190,' + (0.30 * (1 - p)).toFixed(3) + ')';
-    g.beginPath(); g.arc(left - 4 - p * 12, floorY - 6 - p * 5, 3 + p * 4, 0, 7); g.fill();
+  /* ---- sky and the street behind it -------------------------------------- */
+  let skyGrad = null, roadGrad = null, sideGrad = null, skyCache = null;
+  const BG = { strip: null, TW: 760, h: 0 };
+
+  function makeCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+    return c;
   }
 
-  function drawCart(w, h) {
-    const bw = w * 0.9, bx = -bw / 2;
-    g.fillStyle = 'rgba(60,36,22,0.22)';
-    g.beginPath(); g.ellipse(0, 2, bw * 0.5, 5, 0, 0, 7); g.fill();
-    g.fillStyle = '#3A2A20';
-    g.beginPath(); g.arc(bx + bw * 0.22, -7, 7, 0, 7); g.fill();
-    g.beginPath(); g.arc(bx + bw * 0.78, -7, 7, 0, 7); g.fill();
-    g.fillStyle = '#B08A5E';
-    g.beginPath(); g.arc(bx + bw * 0.22, -7, 2.6, 0, 7); g.fill();
-    g.beginPath(); g.arc(bx + bw * 0.78, -7, 2.6, 0, 7); g.fill();
-    g.fillStyle = '#9A6B3E';
-    g.fillRect(bx, -30, bw, 16);
-    g.fillStyle = '#7E5530';
-    for (let i = 1; i < 4; i++) g.fillRect(bx + (i * bw) / 4, -30, 2, 16);
-    g.fillStyle = '#5A5F63';
-    g.beginPath(); g.ellipse(0, -32, bw * 0.30, 8, 0, 0, 7); g.fill();
-    g.fillStyle = '#3E4245';
-    g.fillRect(-bw * 0.30, -40, bw * 0.60, 9);
-    g.fillStyle = '#D9A32B';
-    g.beginPath(); g.ellipse(0, -40, bw * 0.30, 4, 0, 0, 7); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,0.32)';
-    g.lineWidth = 2;
-    g.beginPath(); g.moveTo(-4, -46); g.quadraticCurveTo(-8, -54, -2, -60); g.stroke();
+  function buildSky() {
+    const pad = 30;
+    const c = makeCanvas((W + pad * 2) * 0.5, (HORIZON + pad * 2) * 0.5);
+    const x = c.getContext('2d');
+    x.scale(0.5, 0.5);
+    const gr = x.createLinearGradient(0, 0, 0, HORIZON + pad * 2);
+    gr.addColorStop(0, '#FFD292');
+    gr.addColorStop(0.45, '#FFBB72');
+    gr.addColorStop(1, '#F09A5A');
+    x.fillStyle = gr;
+    x.fillRect(0, 0, W + pad * 2, HORIZON + pad * 2);
+    const sx = W * 0.70 + pad, sy = HORIZON * 0.30 + pad;
+    const sg = x.createRadialGradient(sx, sy, 4, sx, sy, 150);
+    sg.addColorStop(0, 'rgba(255,248,214,0.95)');
+    sg.addColorStop(0.35, 'rgba(255,228,150,0.30)');
+    sg.addColorStop(1, 'rgba(255,206,120,0)');
+    x.fillStyle = sg;
+    x.beginPath(); x.arc(sx, sy, 150, 0, 7); x.fill();
+    x.fillStyle = '#FFF4CC';
+    x.beginPath(); x.arc(sx, sy, 26, 0, 7); x.fill();
+    skyCache = { c, pad };
   }
 
-  function drawVendor(w, h, t) {
-    const bob = Math.sin(t * 3) * 1.2;
-    g.fillStyle = 'rgba(60,36,22,0.22)';
-    g.beginPath(); g.ellipse(0, 2, w * 0.35, 5, 0, 0, 7); g.fill();
-    g.fillStyle = '#8A6344';
-    g.fillRect(-12, -30, 3, 30);
-    g.fillRect(9, -30, 3, 30);
-    g.fillStyle = '#B08A5E';
-    g.beginPath(); g.ellipse(0, -32, 20, 6, 0, 0, 7); g.fill();
-    for (let i = 0; i < 3; i++) {
-      g.fillStyle = '#E9C46A';
-      g.beginPath(); g.ellipse(-10 + i * 10, -35, 4, 7, 0.2, 0, 7); g.fill();
+  /* the buildings either side of the road: one tileable strip, baked once */
+  function buildStrip() {
+    const TW = BG.TW;
+    const h = Math.round(HORIZON * 0.98);
+    BG.h = h;
+    const c = makeCanvas(TW, h);
+    const x = c.getContext('2d');
+    const R = mulberry32(77);
+    const walls = ['#CE8459', '#BE7050', '#D69467', '#B2664A', '#C98A63', '#C4764F', '#A9603F', '#D79C6B'];
+    const shut = ['#2F6E68', '#3E7F8C', '#8C5A3B', '#456B78'];
+    let px = 0;
+    while (px < TW) {
+      const w = 74 + R() * 64;
+      const bh = h * (0.52 + R() * 0.42);
+      const y0 = h - bh;
+      x.fillStyle = walls[(R() * walls.length) | 0];
+      x.fillRect(px, y0, w, bh);
+      x.fillStyle = 'rgba(90,52,36,0.28)';
+      x.fillRect(px, y0, w, 4);
+      const cols = Math.max(2, Math.floor(w / 24));
+      const rows = Math.max(2, Math.floor(bh / 30));
+      const cw = w / cols, ch = bh / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let cc = 0; cc < cols; cc++) {
+          const wx = px + cc * cw + cw * 0.24, wy = y0 + 8 + r * ch;
+          const ww = cw * 0.5, wh = ch * 0.5;
+          if (wy + wh > h - 4) continue;
+          const open = R();
+          x.fillStyle = open < 0.3 ? '#3B2B22' : '#5E4A3C';
+          x.fillRect(wx, wy, ww, wh);
+          x.fillStyle = shut[(R() * shut.length) | 0];
+          x.fillRect(wx - 1.4, wy, 1.6, wh);
+          x.fillRect(wx + ww - 0.2, wy, 1.6, wh);
+          if (open > 0.74) { x.fillStyle = 'rgba(255,214,150,0.5)'; x.fillRect(wx + 1, wy + 1, ww - 2, wh - 2); }
+        }
+      }
+      if (R() < 0.5) {
+        const by = y0 + bh * (0.3 + R() * 0.4);
+        x.fillStyle = 'rgba(80,46,32,0.35)';
+        x.fillRect(px + 4, by, w - 8, 3);
+        const clothes = ['#E4633F', '#F2E3C8', '#4F86C6', '#E9C46A', '#8FBF6A'];
+        let cx = px + 8;
+        while (cx < px + w - 12) {
+          const cwid = 6 + R() * 6, chh = 9 + R() * 10;
+          x.fillStyle = clothes[(R() * clothes.length) | 0];
+          x.globalAlpha = 0.9; x.fillRect(cx, by + 3, cwid, chh); x.globalAlpha = 1;
+          cx += cwid + 4 + R() * 6;
+        }
+      }
+      if (R() < 0.35) {
+        const tx = px + w * (0.2 + R() * 0.5), ty = y0 - 11;
+        x.fillStyle = '#8E9A9E'; x.fillRect(tx, ty, 12, 11);
+        x.fillStyle = '#6E7A7E'; x.fillRect(tx, ty, 12, 3);
+      }
+      px += w + 4 + R() * 10;
     }
-    g.fillStyle = '#DDE3EA';
+    BG.strip = c;
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, dprCap);
+    W = Math.max(280, Math.round(rect.width || window.innerWidth));
+    H = Math.max(420, Math.round(rect.height || window.innerHeight));
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    HORIZON = Math.round(H * 0.355);
+    buildSky();
+    buildStrip();
+    roadGrad = g.createLinearGradient(0, HORIZON, 0, H);
+    roadGrad.addColorStop(0, '#6B5A4A');
+    roadGrad.addColorStop(0.35, '#5A4B3E');
+    roadGrad.addColorStop(1, '#4A4038');
+  }
+
+  /* ---- the street -------------------------------------------------------- */
+  function drawBackdrop(camX, dist) {
+    if (skyCache) g.drawImage(skyCache.c, -skyCache.pad, -skyCache.pad, W + skyCache.pad * 2, HORIZON + skyCache.pad * 2);
+    const TW = BG.TW;
+    /* the skyline slides a little as he changes lane, and creeps with distance */
+    let ox = -((dist * 0.06 + camX * 0.22) % TW);
+    if (ox > 0) ox -= TW;
+    for (let x = ox; x < W; x += TW) g.drawImage(BG.strip, Math.round(x), HORIZON - BG.h);
+    /* haze where the road meets the sky */
+    const hz = g.createLinearGradient(0, HORIZON - 46, 0, HORIZON + 10);
+    hz.addColorStop(0, 'rgba(255,190,130,0)');
+    hz.addColorStop(1, 'rgba(255,190,130,0.55)');
+    g.fillStyle = hz;
+    g.fillRect(0, HORIZON - 46, W, 56);
+  }
+
+  function roadQuad(x0, x1, z0, z1, fill) {
+    const a = proj(x0, 0, z0), b = proj(x1, 0, z0), c = proj(x1, 0, z1), d = proj(x0, 0, z1);
+    if (!a || !b || !c || !d) return;
+    g.fillStyle = fill;
     g.beginPath();
-    g.moveTo(2, -26 + bob);
-    g.quadraticCurveTo(20, -20 + bob, 22, -2);
-    g.lineTo(6, -2);
+    g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(c.x, c.y); g.lineTo(d.x, d.y);
     g.closePath(); g.fill();
-    g.fillStyle = '#B9793F';
-    g.beginPath(); g.arc(8, -34 + bob, 8, 0, 7); g.fill();
-    g.fillStyle = '#F7F2E4';
-    g.beginPath(); g.arc(8, -36 + bob, 8.2, Math.PI * 1.02, Math.PI * 2.04); g.fill();
-    g.fillStyle = '#241A14';
-    g.beginPath(); g.arc(11, -33 + bob, 1.3, 0, 7); g.fill();
-    g.strokeStyle = '#B9793F'; g.lineWidth = 4; g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(18, -22 + bob);
-    g.lineTo(26, -30 + bob + Math.sin(t * 8) * 3);
-    g.stroke();
   }
 
-  function drawPothole(w) {
-    g.fillStyle = 'rgba(30,24,20,0.92)';
-    g.beginPath(); g.ellipse(0, 2, w * 0.5, 8, 0, 0, 7); g.fill();
-    g.fillStyle = '#2A2320';
-    g.beginPath(); g.ellipse(0, 1, w * 0.44, 6.4, 0, 0, 7); g.fill();
-    g.strokeStyle = 'rgba(150,130,110,0.55)';
-    g.lineWidth = 1.6;
-    g.beginPath(); g.ellipse(0, 1, w * 0.48, 7.4, 0, Math.PI * 0.1, Math.PI * 0.95); g.stroke();
-    g.fillStyle = 'rgba(120,170,180,0.35)';
-    g.beginPath(); g.ellipse(-4, 3, w * 0.22, 2.6, 0, 0, 7); g.fill();
-  }
-
-  function drawLaundry(w, t) {
-    const top = -96, low = -44;
-    g.fillStyle = '#7E5530';
-    g.fillRect(-w / 2 - 4, top, 5, -top);
-    g.fillRect(w / 2 - 1, top, 5, -top);
-    g.strokeStyle = '#5B4A3D'; g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(-w / 2 - 2, top + 3);
-    g.quadraticCurveTo(0, top + 10, w / 2 + 2, top + 3);
-    g.stroke();
-    const cols = ['#E4633F', '#F2E3C8', '#4F86C6', '#E9C46A', '#8FBF6A', '#B96BA6'];
-    const n = 5;
-    for (let i = 0; i < n; i++) {
-      const cx = -w / 2 + 8 + (i * (w - 16)) / n;
-      const cw = (w - 16) / n - 4;
-      const sway = Math.sin(t * 2 + i) * 2;
-      const chh = low - top - 12 + (i % 2) * 6;
-      g.fillStyle = cols[i % cols.length];
+  function drawRoad(camX) {
+    /* the dirt either side, so the road is a road and not a ribbon */
+    g.fillStyle = '#8A6A4A';
+    g.fillRect(0, HORIZON, W, H - HORIZON);
+    /* road surface */
+    const nz = -CAM_BACK + 70, fz = FAR_Z;
+    const nA = proj(-ROAD_HALF, 0, nz), nB = proj(ROAD_HALF, 0, nz);
+    const fA = proj(-ROAD_HALF, 0, fz), fB = proj(ROAD_HALF, 0, fz);
+    if (nA && nB && fA && fB) {
+      g.fillStyle = roadGrad;
       g.beginPath();
-      g.moveTo(cx + sway, top + 8);
-      g.lineTo(cx + cw + sway, top + 8);
-      g.lineTo(cx + cw + sway - 1, top + 8 + chh);
-      g.quadraticCurveTo(cx + cw / 2 + sway, top + 8 + chh + 4, cx + sway + 1, top + 8 + chh);
-      g.closePath();
-      g.fill();
+      g.moveTo(nA.x, nA.y); g.lineTo(nB.x, nB.y); g.lineTo(fB.x, fB.y); g.lineTo(fA.x, fA.y);
+      g.closePath(); g.fill();
     }
-    g.fillStyle = 'rgba(255,240,200,0.10)';
-    g.fillRect(-w / 2, low, w, -low);
-  }
-
-  function drawAwning(w, t) {
-    const top = -94, low = -40;
-    g.fillStyle = '#6E4B33';
-    g.fillRect(-w / 2 + 3, low, 4, -low);
-    g.fillRect(w / 2 - 7, low, 4, -low);
-    const stripes = 6;
-    for (let i = 0; i < stripes; i++) {
-      g.fillStyle = i % 2 ? '#EFE3CC' : '#C0503A';
-      g.fillRect(-w / 2 + (i * w) / stripes, top, w / stripes + 0.5, 14);
+    /* kerbs */
+    const kerb = 16;
+    roadQuad(-ROAD_HALF - kerb, -ROAD_HALF, nz, fz, '#C9A87C');
+    roadQuad(ROAD_HALF, ROAD_HALF + kerb, nz, fz, '#C9A87C');
+    /* lane dashes */
+    const seg = 190, dash = 110;
+    for (let z = fz; z > nz; z -= seg) {
+      const z2 = z - dash;
+      if (z2 < nz) continue;
+      for (const lx of [-LANE_W / 2, LANE_W / 2]) {
+        roadQuad(lx - 3.5, lx + 3.5, z2, z, 'rgba(238,226,198,0.75)');
+      }
     }
-    g.fillStyle = '#A63A2B';
-    for (let i = 0; i < stripes; i++) {
-      g.beginPath();
-      g.arc(-w / 2 + (i * w) / stripes + w / stripes / 2, top + 14, w / stripes / 2, 0, Math.PI);
-      g.fill();
-    }
-    for (let i = 0; i < 3; i++) {
-      const gx = -w / 2 + 14 + i * (w - 24) / 3;
-      g.fillStyle = ['#E9C46A', '#8FBF6A', '#E4633F'][i % 3];
-      g.beginPath();
-      g.ellipse(gx, low - 8 + Math.sin(t * 3 + i) * 1.5, 5, 8, 0, 0, 7);
-      g.fill();
+    /* the road edge lines */
+    for (const ex of [-ROAD_HALF + 6, ROAD_HALF - 6]) {
+      roadQuad(ex - 2.5, ex + 2.5, nz, fz, 'rgba(238,226,198,0.55)');
     }
   }
 
-  function drawObstacle(o) {
-    const d = OBS[o.type];
-    g.save();
-    g.translate(o.x, GROUND);
-    g.scale(K, K);
-    switch (o.type) {
-      case 'tuktuk': drawTuctuk(d.w, d.top, o.t); break;
-      case 'cart': drawCart(d.w, d.top); break;
-      case 'vendor': drawVendor(d.w, d.top, o.t); break;
-      case 'pothole': drawPothole(d.w); break;
-      case 'laundry': drawLaundry(d.w, o.t); break;
-      case 'awning': drawAwning(d.w, o.t); break;
-    }
-    g.restore();
-  }
+  /* ---- things on the road ------------------------------------------------ */
+  const TRAFFIC = {
+    tuktuk: { w: 62, d: 96, h: 66, kind: 'low' },
+    car:    { w: 76, d: 120, h: 62, kind: 'low' },
+    cart:   { w: 58, d: 70, h: 54, kind: 'low' },
+    barrier:{ w: 92, d: 26, h: 46, kind: 'high' },
+    bus:    { w: 96, d: 200, h: 96, kind: 'low' },
+    handcart:{ w: 54, d: 64, h: 40, kind: 'low' }
+  };
 
-  /* ================================================================ pickups */
-  function drawCoin(x, y, t, phase) {
-    const w = 13 * Math.abs(Math.cos(t * 3.4 + phase)) + 4;
+  function drawTraffic(o) {
+    const p = proj(o.x, 0, o.z);
+    if (!p) return;
+    const s = p.s, k = TRAFFIC[o.type];
+    const w = k.w * s, h = k.h * s;
+    const x = p.x, y = p.y;
+    if (w < 2) return;
     g.save();
     g.translate(x, y);
-    g.scale(K, K);
-    g.fillStyle = 'rgba(245,197,66,0.16)';
-    g.beginPath(); g.arc(0, 0, 13, 0, 7); g.fill();
-    g.fillStyle = '#C98A14';
-    g.beginPath(); g.ellipse(0, 0, w / 2 + 1.2, 7.4, 0, 0, 7); g.fill();
-    g.fillStyle = '#F5C542';
-    g.beginPath(); g.ellipse(0, -0.6, w / 2, 6.6, 0, 0, 7); g.fill();
-    if (w > 8) {
-      g.strokeStyle = '#FFE9A3'; g.lineWidth = 1.3;
-      g.beginPath(); g.ellipse(0, -0.6, w / 2 - 2.4, 4.2, 0, 0, 7); g.stroke();
-    }
-    g.restore();
-  }
-
-  function drawSandwich(x, y, t) {
-    g.save();
-    g.translate(x, y + Math.sin(t * 2.2) * 3);
-    g.scale(K, K);
-    g.rotate(Math.sin(t * 1.6) * 0.10);
-    g.fillStyle = 'rgba(143,191,106,0.22)';
-    g.beginPath(); g.arc(0, 0, 22, 0, 7); g.fill();
-    g.fillStyle = '#E9C46A';
-    g.beginPath();
-    g.moveTo(-13, 4);
-    g.quadraticCurveTo(-13, -10, 0, -11);
-    g.quadraticCurveTo(13, -10, 13, 4);
-    g.quadraticCurveTo(0, 9, -13, 4);
-    g.closePath(); g.fill();
-    g.fillStyle = '#6B8E23';
-    g.beginPath(); g.ellipse(-4, -1, 5.4, 4.2, 0.2, 0, 7); g.fill();
-    g.fillStyle = '#8FBF6A';
-    g.beginPath(); g.ellipse(4, -2, 4.6, 3.6, -0.2, 0, 7); g.fill();
-    g.fillStyle = '#C0392B';
-    g.beginPath(); g.arc(0, 2, 2, 0, 7); g.fill();
-    g.strokeStyle = '#F2E3C8'; g.lineWidth = 1.6; g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(-9, 1); g.quadraticCurveTo(-3, 4, 3, 1); g.quadraticCurveTo(8, -1, 11, 2);
-    g.stroke();
-    g.restore();
-  }
-
-  /* ================================================================ particles */
-  function puff(x, y, n, color, spread, life, up) {
-    for (let i = 0; i < n; i++) {
-      G.parts.push({
-        x: x + rnd(-4, 4), y: y + rnd(-3, 3),
-        vx: rnd(-spread, spread) - 20, vy: rnd(-spread * (up == null ? 1.4 : up), -4),
-        r: rnd(2.2, 5.0), life: life || rnd(0.26, 0.5), age: 0,
-        color: color || 'rgba(232,216,180,1)', grav: 240
-      });
-    }
-  }
-  function ring(x, y, color, count, speed) {
-    for (let i = 0; i < (count || 8); i++) {
-      const a = (i / (count || 8)) * 6.283 + rnd(-0.2, 0.2);
-      G.parts.push({
-        x, y, vx: Math.cos(a) * (speed || 90), vy: Math.sin(a) * (speed || 90) * 0.4 - 12,
-        r: rnd(2, 4), life: 0.34, age: 0, color: color || 'rgba(240,222,190,1)', grav: 120
-      });
-    }
-  }
-  function sparkle(x, y, n) {
-    for (let i = 0; i < n; i++) {
-      const a = rnd(0, 6.28), sp = rnd(50, 170);
-      G.parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, r: rnd(1.4, 3), life: rnd(0.24, 0.46), age: 0, color: 'rgba(255,220,120,1)', grav: 60 });
-    }
-  }
-  function floatText(x, y, text, color, size) {
-    G.floats.push({ x, y, text, color: color || '#FFE9A3', size: size || 17, life: 0.85, age: 0 });
-  }
-
-  function updateParticles(dt) {
-    for (let i = G.parts.length - 1; i >= 0; i--) {
-      const p = G.parts[i];
-      p.age += dt;
-      if (p.age >= p.life) { G.parts.splice(i, 1); continue; }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += (p.grav == null ? 240 : p.grav) * dt;
-      p.vx *= 0.965;
-    }
-    for (let i = G.floats.length - 1; i >= 0; i--) {
-      const f = G.floats[i];
-      f.age += dt;
-      if (f.age >= f.life) { G.floats.splice(i, 1); continue; }
-      f.y -= 40 * dt;
-    }
-  }
-
-  function drawParticles() {
-    for (const p of G.parts) {
-      const k = 1 - p.age / p.life;
-      g.globalAlpha = k * 0.85;
-      g.fillStyle = p.color;
+    if (o.type === 'tuktuk') {
+      g.fillStyle = '#3E7A4A';
       g.beginPath();
-      g.arc(p.x, p.y, p.r * (0.5 + k * 0.8), 0, 7);
-      g.fill();
+      g.moveTo(-w / 2, 0); g.lineTo(-w / 2, -h * 0.62);
+      g.quadraticCurveTo(-w * 0.36, -h, 0, -h);
+      g.quadraticCurveTo(w * 0.36, -h, w / 2, -h * 0.62);
+      g.lineTo(w / 2, 0); g.closePath(); g.fill();
+      g.fillStyle = '#2C5A36';
+      g.fillRect(-w / 2, -h * 0.30, w, h * 0.16);
+      g.fillStyle = '#8C3A2E';
+      g.fillRect(-w / 2 + 1, -h * 0.14, w - 2, h * 0.14);
+      g.fillStyle = '#2A211C';
+      g.fillRect(-w * 0.42, -h * 0.20, w * 0.12, h * 0.12);
+      g.fillRect(w * 0.30, -h * 0.20, w * 0.12, h * 0.12);
+    } else if (o.type === 'car') {
+      g.fillStyle = '#B84A3C';
+      g.beginPath();
+      g.moveTo(-w / 2, 0); g.lineTo(-w / 2, -h * 0.55);
+      g.lineTo(-w * 0.30, -h * 0.55); g.lineTo(-w * 0.20, -h);
+      g.lineTo(w * 0.20, -h); g.lineTo(w * 0.30, -h * 0.55);
+      g.lineTo(w / 2, -h * 0.55); g.lineTo(w / 2, 0);
+      g.closePath(); g.fill();
+      g.fillStyle = '#3B2B22';
+      g.fillRect(-w * 0.18, -h * 0.92, w * 0.36, h * 0.26);
+      g.fillStyle = '#E4B23C';
+      g.fillRect(-w * 0.46, -h * 0.34, w * 0.10, h * 0.09);
+      g.fillRect(w * 0.36, -h * 0.34, w * 0.10, h * 0.09);
+      g.fillStyle = '#2A211C';
+      g.fillRect(-w * 0.52, -h * 0.12, w * 0.12, h * 0.12);
+      g.fillRect(w * 0.40, -h * 0.12, w * 0.12, h * 0.12);
+    } else if (o.type === 'cart') {
+      g.fillStyle = '#8A6344';
+      g.fillRect(-w / 2, -h, w, h);
+      g.fillStyle = '#6E4B33';
+      g.fillRect(-w / 2, -h, w, h * 0.12);
+      g.fillStyle = '#E4633F';
+      g.beginPath(); g.arc(-w * 0.22, -h * 0.72, w * 0.10, 0, 7); g.fill();
+      g.fillStyle = '#8FBF6A';
+      g.beginPath(); g.arc(w * 0.18, -h * 0.72, w * 0.10, 0, 7); g.fill();
+      g.fillStyle = '#2A211C';
+      g.fillRect(-w * 0.44, -h * 0.10, w * 0.14, h * 0.10);
+      g.fillRect(w * 0.30, -h * 0.10, w * 0.14, h * 0.10);
+    } else if (o.type === 'bus') {
+      /* a minibus: tall, wide, and the only answer is another lane */
+      g.fillStyle = '#D9C7A8';
+      g.beginPath();
+      g.moveTo(-w / 2, 0); g.lineTo(-w / 2, -h * 0.86);
+      g.lineTo(w / 2, -h * 0.86); g.lineTo(w / 2, 0);
+      g.closePath(); g.fill();
+      g.fillStyle = '#2F6E68';
+      g.fillRect(-w / 2, -h * 0.30, w, h * 0.10);
+      g.fillStyle = '#3B2B22';
+      g.fillRect(-w * 0.34, -h * 0.80, w * 0.68, h * 0.28);
+      g.fillStyle = '#8C3A2E';
+      g.fillRect(-w * 0.46, -h * 0.14, w * 0.14, h * 0.10);
+      g.fillRect(w * 0.32, -h * 0.14, w * 0.14, h * 0.10);
+      g.fillStyle = '#2A211C';
+      g.fillRect(-w * 0.52, -h * 0.08, w * 0.14, h * 0.08);
+      g.fillRect(w * 0.38, -h * 0.08, w * 0.14, h * 0.08);
+    } else if (o.type === 'handcart') {
+      /* a cart pushed by a boy: low, so it can be jumped */
+      g.fillStyle = '#8A6344';
+      g.fillRect(-w / 2, -h, w, h * 0.52);
+      g.fillStyle = '#6E4B33';
+      g.fillRect(-w / 2, -h, w, h * 0.10);
+      g.fillStyle = '#E9C46A';
+      for (let i = 0; i < 3; i++) g.fillRect(-w * 0.36 + i * w * 0.28, -h * 0.92, w * 0.20, h * 0.26);
+      g.fillStyle = '#2A211C';
+      g.fillRect(-w * 0.46, -h * 0.14, w * 0.16, h * 0.14);
+      g.fillRect(w * 0.30, -h * 0.14, w * 0.16, h * 0.14);
+    } else {
+      /* barrier: a striped plank on legs, high enough to slide under */
+      g.fillStyle = '#5A4B3E';
+      g.fillRect(-w / 2, -h * 0.14, w, h * 0.14);
+      g.fillStyle = '#2A211C';
+      g.fillRect(-w / 2 + 2, -h * 0.14, w * 0.06, h * 0.14);
+      g.fillRect(w / 2 - 2 - w * 0.06, -h * 0.14, w * 0.06, h * 0.14);
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle = i % 2 ? '#EFE3CC' : '#C0503A';
+        g.fillRect(-w / 2 + (i * w) / 6, -h, w / 6 + 0.5, h * 0.30);
+      }
     }
-    g.globalAlpha = 1;
+    g.restore();
   }
 
-  function drawFloats() {
-    for (const f of G.floats) {
-      const k = 1 - f.age / f.life;
-      g.globalAlpha = clamp(k * 1.7, 0, 1);
-      g.font = '700 ' + f.size + 'px "Noto Naskh Arabic","Noto Sans Arabic",Tahoma,sans-serif';
-      g.direction = /^[+\-0-9]/.test(f.text) ? 'ltr' : 'rtl';
-      g.textAlign = 'center';
-      g.fillStyle = 'rgba(40,26,16,0.35)';
-      g.fillText(f.text, f.x + 1.2, f.y + 1.6);
-      g.fillStyle = f.color;
-      g.fillText(f.text, f.x, f.y);
-    }
-    g.globalAlpha = 1;
-    g.textAlign = 'start';
-    g.direction = 'ltr';
+  function drawCoin(o) {
+    const p = proj(o.x, o.y, o.z);
+    if (!p) return;
+    const r = 15 * p.s;
+    if (r < 1) return;
+    const sq = 0.55 + 0.45 * Math.abs(Math.sin(o.t * 5 + o.z * 0.01));
+    g.fillStyle = '#E4B23C';
+    g.beginPath(); g.ellipse(p.x, p.y - r * 1.1, r * sq, r, 0, 0, 7); g.fill();
+    g.fillStyle = '#FFDE96';
+    g.beginPath(); g.ellipse(p.x - r * 0.15, p.y - r * 1.2, r * sq * 0.55, r * 0.55, 0, 0, 7); g.fill();
   }
 
-  /* ==================================================================== state */
+  function drawSandwich(o) {
+    const p = proj(o.x, o.y, o.z);
+    if (!p) return;
+    const r = 17 * p.s;
+    if (r < 1) return;
+    g.fillStyle = '#E9C46A';
+    g.beginPath(); g.ellipse(p.x, p.y - r, r * 1.15, r * 0.72, 0, 0, 7); g.fill();
+    g.fillStyle = '#8FBF6A';
+    g.fillRect(p.x - r, p.y - r * 1.15, r * 2, r * 0.22);
+    g.fillStyle = '#B4542F';
+    g.fillRect(p.x - r * 0.8, p.y - r * 0.86, r * 1.6, r * 0.2);
+  }
+
+  /* ---- the sides of the road: palms and lamps on a fixed beat -------------- */
+  const PROPS = [];
+  (function seedProps() {
+    const R = mulberry32(101);
+    for (let z = -200; z < FAR_Z; z += 300) {
+      PROPS.push({ z, side: -1, kind: R() < 0.62 ? 'palm' : 'lamp', h: 0.8 + R() * 0.5, seed: R() });
+      PROPS.push({ z: z + 150, side: 1, kind: R() < 0.62 ? 'palm' : 'lamp', h: 0.8 + R() * 0.5, seed: R() });
+    }
+  })();
+
+  function drawProps(dist) {
+    const span = FAR_Z + 300;
+    const base = -(dist % 300);
+    for (let i = 0; i < PROPS.length; i++) {
+      const pr = PROPS[i];
+      let z = pr.z + base;
+      if (z < -300) z += span;
+      if (z > FAR_Z) continue;
+      const wx = pr.side * (ROAD_HALF + 16);
+      const p = proj(wx, 0, z);
+      if (!p || p.s < 0.02) continue;
+      const s = p.s * pr.h;
+      g.save();
+      g.translate(p.x, p.y);
+      if (pr.kind === 'palm') {
+        const th = 150 * s, tw = 7 * s;
+        g.fillStyle = '#6B4A32';
+        g.fillRect(-tw / 2, -th, tw, th);
+        g.strokeStyle = '#3E7A4A';
+        g.lineWidth = 6 * s;
+        g.lineCap = 'round';
+        for (let k = 0; k < 6; k++) {
+          const a = -Math.PI / 2 + (k - 2.5) * 0.42;
+          g.beginPath();
+          g.moveTo(0, -th);
+          g.quadraticCurveTo(Math.cos(a) * 22 * s, -th + Math.sin(a) * 22 * s, Math.cos(a) * 40 * s, -th + Math.sin(a) * 34 * s + 10 * s);
+          g.stroke();
+        }
+      } else {
+        const th = 168 * s;
+        g.fillStyle = '#5E5148';
+        g.fillRect(-2.5 * s, -th, 5 * s, th);
+        g.fillStyle = '#FFE3A8';
+        g.beginPath(); g.arc(0, -th, 9 * s, 0, 7); g.fill();
+        g.fillStyle = 'rgba(255,227,168,0.18)';
+        g.beginPath(); g.arc(0, -th, 18 * s, 0, 7); g.fill();
+      }
+      g.restore();
+    }
+  }
+
+  /* ---- him, from behind -------------------------------------------------- */
+  function drawRunnerBack(x, feetY, s, ch, st) {
+    const h = 58 * s;
+    const w = 26 * s;
+    const run = st.pose === 'run';
+    const ph = st.phase || 0;
+    const swing = run ? Math.sin(ph) : 0;
+    const lift = run ? Math.cos(ph) : 0;
+
+    g.save();
+    g.translate(x, feetY);
+    if (st.tilt) g.rotate(st.tilt);
+
+    /* shadow */
+    g.fillStyle = 'rgba(40,26,16,0.28)';
+    g.beginPath(); g.ellipse(0, 2, w * 0.85, w * 0.34, 0, 0, 7); g.fill();
+
+    if (st.pose === 'slide') {
+      /* low, long and to one side: from behind, a slide has to read as a shape
+         lying on the road, not as the running shape squashed flat */
+      const sy = h * 0.30;
+      /* a streak of dust trailing behind him */
+      g.fillStyle = 'rgba(240,224,192,0.35)';
+      for (let i = 0; i < 3; i++) {
+        g.beginPath(); g.ellipse(-w * (0.30 + i * 0.34), -sy * 0.30, w * (0.34 - i * 0.07), sy * (0.30 - i * 0.05), 0, 0, 7); g.fill();
+      }
+      /* the leg he is sliding on, out in front of him and to the right */
+      g.fillStyle = ch.trouser;
+      g.beginPath();
+      g.moveTo(w * 0.06, -sy * 0.95);
+      g.lineTo(w * 0.30, -sy * 0.72);
+      g.lineTo(w * 0.92, -sy * 0.20);
+      g.lineTo(w * 0.86, -sy * 0.02);
+      g.lineTo(w * 0.20, -sy * 0.44);
+      g.closePath(); g.fill();
+      /* the tucked leg */
+      g.beginPath();
+      g.moveTo(-w * 0.24, -sy * 0.92);
+      g.lineTo(w * 0.02, -sy * 0.78);
+      g.lineTo(-w * 0.04, -sy * 0.18);
+      g.lineTo(-w * 0.30, -sy * 0.30);
+      g.closePath(); g.fill();
+      /* shoes */
+      g.fillStyle = '#2A211C';
+      g.beginPath(); g.ellipse(w * 0.90, -sy * 0.12, w * 0.16, sy * 0.15, -0.15, 0, 7); g.fill();
+      g.beginPath(); g.ellipse(-w * 0.20, -sy * 0.20, w * 0.13, sy * 0.13, 0, 0, 7); g.fill();
+      /* the galabeya, riding up over the hips */
+      g.fillStyle = ch.galabeya;
+      g.beginPath();
+      g.moveTo(-w * 0.44, -sy * 1.55);
+      g.lineTo(w * 0.40, -sy * 1.62);
+      g.lineTo(w * 0.58, -sy * 0.72);
+      g.lineTo(-w * 0.56, -sy * 0.62);
+      g.closePath(); g.fill();
+      g.fillStyle = ch.galabeyaDark;
+      g.fillRect(-w * 0.56, -sy * 0.86, w * 1.14, sy * 0.16);
+      /* one arm thrown back for balance, one braced on the road */
+      g.strokeStyle = ch.skin; g.lineCap = 'round';
+      g.lineWidth = w * 0.20;
+      g.beginPath(); g.moveTo(-w * 0.34, -sy * 1.48); g.lineTo(-w * 0.78, -sy * 0.92); g.stroke();
+      g.beginPath(); g.moveTo(w * 0.34, -sy * 1.44); g.lineTo(w * 0.66, -sy * 0.60); g.stroke();
+      /* the bread bag, still in his hand, because he is not dropping the bread */
+      g.fillStyle = 'rgba(247,242,228,0.95)';
+      g.beginPath(); g.ellipse(-w * 0.80, -sy * 0.86, w * 0.16, w * 0.20, -0.3, 0, 7); g.fill();
+      /* head up, looking where he is going */
+      g.fillStyle = ch.skin;
+      g.beginPath(); g.arc(0, -sy * 1.92, h * 0.13, 0, 7); g.fill();
+      g.fillStyle = ch.hair;
+      g.beginPath(); g.arc(0, -sy * 1.95, h * 0.137, Math.PI * 1.02, Math.PI * 1.98); g.fill();
+      g.fillRect(-h * 0.135, -sy * 1.99, h * 0.27, h * 0.05);
+      g.restore();
+      return;
+    }
+
+    const air = st.pose === 'jump';
+    const legSwing = air ? 0.5 : swing;
+
+    /* legs */
+    const legW = w * 0.30;
+    const legH = h * (air ? 0.30 : 0.42);
+    for (let i = 0; i < 2; i++) {
+      const dir = i ? 1 : -1;
+      const off = dir * w * 0.22 + legSwing * dir * w * 0.16;
+      const len = legH * (air ? (i ? 1.15 : 0.85) : (1 + lift * dir * 0.10));
+      g.fillStyle = ch.trouser;
+      g.beginPath();
+      g.moveTo(off - legW / 2, -legH);
+      g.lineTo(off + legW / 2, -legH);
+      g.lineTo(off + legW * 0.42, 0);
+      g.lineTo(off - legW * 0.42, 0);
+      g.closePath(); g.fill();
+      g.fillStyle = '#2A211C';
+      g.fillRect(off - legW * 0.52, -h * 0.045, legW * 1.04, h * 0.055);
+    }
+
+    /* galabeya: a wedge that widens at the hem */
+    g.fillStyle = ch.galabeya;
+    g.beginPath();
+    g.moveTo(-w * 0.34, -h * 0.40);
+    g.lineTo(w * 0.34, -h * 0.40);
+    g.lineTo(w * 0.52, -h * 0.14);
+    g.lineTo(-w * 0.52, -h * 0.14);
+    g.closePath(); g.fill();
+    g.fillStyle = ch.galabeyaDark;
+    g.fillRect(-w * 0.52, -h * 0.17, w * 1.04, h * 0.035);
+
+    /* arms, swinging opposite the legs */
+    const armW = w * 0.19;
+    for (let i = 0; i < 2; i++) {
+      const dir = i ? 1 : -1;
+      const sw = air ? dir * 0.9 : -legSwing * dir;
+      g.strokeStyle = ch.skin;
+      g.lineWidth = armW;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(dir * w * 0.38, -h * 0.66);
+      g.lineTo(dir * w * 0.46 + sw * w * 0.12, -h * 0.44 - Math.abs(sw) * h * 0.05);
+      g.stroke();
+    }
+
+    /* the bread bag, in his left hand, because that is the whole story */
+    if (ch.prop === 'bread') {
+      const bx = -w * 0.52, by = -h * 0.42;
+      g.fillStyle = 'rgba(247,242,228,0.95)';
+      g.beginPath(); g.ellipse(bx, by, w * 0.16, w * 0.20, -0.2, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(180,150,110,0.9)'; g.lineWidth = 1.4 * s;
+      g.beginPath(); g.moveTo(bx, by - w * 0.18); g.lineTo(bx + w * 0.06, by - w * 0.30); g.stroke();
+    }
+
+    /* neck, head, hair from the back */
+    g.fillStyle = ch.skin;
+    g.fillRect(-w * 0.13, -h * 0.72, w * 0.26, h * 0.08);
+    g.beginPath(); g.arc(0, -h * 0.80, h * 0.135, 0, 7); g.fill();
+    g.fillStyle = ch.hair;
+    /* a full cap of hair from behind, not a band across the skull */
+    g.beginPath();
+    g.ellipse(0, -h * 0.845, h * 0.145, h * 0.115, 0, Math.PI, 0);
+    g.lineTo(h * 0.145, -h * 0.80);
+    g.lineTo(-h * 0.145, -h * 0.80);
+    g.closePath(); g.fill();
+    /* the ears catch the light */
+    g.fillStyle = 'rgba(0,0,0,0.10)';
+    g.beginPath(); g.arc(-h * 0.13, -h * 0.79, h * 0.035, 0, 7); g.fill();
+    g.beginPath(); g.arc(h * 0.13, -h * 0.79, h * 0.035, 0, 7); g.fill();
+
+    g.restore();
+  }
+
+  /* ==========================================================================
+     the run itself: three lanes, one camera, and the things coming at him
+     ======================================================================== */
+
   const G = {
-    mode: 'start',        /* start | intro | run | catch | over | chars */
-    time: 0, speed: 0, dist: 0, meters: 0, coins: 0, gap: 1,
-    scroll: 0, flash: 0, hitStop: 0, slowMo: 1,
-    obstacles: [], pickups: [], parts: [], floats: [],
-    spawnTimer: 0, sandwichTimer: 0, lastOverhead: false, lastType: '', obsSeq: 0,
-    catchT: 0, paused: false, trickCd: 0, seen: {}, hint: '', hintT: 0, newBest: false,
-    introT: 0, shoutT: 3, runCoins: 0,
+    mode: 'start',
+    time: 0, dist: 0, meters: 0, coins: 0, gap: 1, speed: 0,
+    introT: 0, catchT: 0, hitStop: 0, slowMo: 1, flash: 0,
+    paused: false, prevBestMeters: 0, newBest: false, runCoins: 0,
+    camX: 0, camShake: 0,
     player: {
-      y: 0, vy: 0, grounded: true, coyote: 0, state: 'run', stateT: 0,
-      sliding: 0, slideCd: 0, phase: 0, sx: 1, sy: 1, stumbleT: 0, invuln: 0,
-      airT: 0, crouchT: 0, pendingSlide: false, tricks: 0, spin: 0, spinT: 0, duck: 0
+      lane: 0, x: 0, y: 0, vy: 0, grounded: true, coyote: 0,
+      slideT: 0, slideCd: 0, pose: 'run', phase: 0, tilt: 0, hurtT: 0
     },
-    chasers: [
-      { kind: 0, mood: 'run', moodT: 0 },
-      { kind: 2, mood: 'run', moodT: 0 },
-      { kind: 1, mood: 'run', moodT: 0 }
-    ]
+    ents: [], spawnZ: 0, spawnGap: 900, sandwichZ: 0,
+    dust: [], floats: [], hint: '', hintT: 0
   };
 
-  const $ = (id) => document.getElementById(id);
+  const T3 = {
+    startSpeed: 300, topSpeed: 620, rampSeconds: 30,
+    jumpV: 620, gUp: 1750, gDown: 2400, slideTime: 0.55,
+    laneLerp: 12,
+    gapA: 0.0115, gapB: 0.00016, gapOnHit: 0.085, gapOnSandwich: 0.10,
+    hitStop: 0.05, slowMoOnCatch: 0.32
+  };
 
-  /* ------------------------------------------------------------------- hints */
-  let hintEl = null, hintGestureEl = null, hintTextEl = null;
-  function showHint(text, secs, kind) {
-    if (!hintEl) { hintEl = $('hint'); hintGestureEl = $('hint-gesture'); hintTextEl = $('hint-text'); }
-    if (!hintEl) return;
-    G.hint = text; G.hintT = secs || 2.0;
-    if (hintGestureEl) {
-      if (kind === 'tap' || kind === 'double') {
-        hintGestureEl.className = 'gesture ' + kind;
-        hintGestureEl.innerHTML = kind === 'double' ? '<i></i><i></i>' : '<i></i>';
-      } else { hintGestureEl.className = 'gesture'; hintGestureEl.innerHTML = ''; }
-    }
-    if (hintTextEl) hintTextEl.textContent = text;
-    hintEl.classList.add('show');
-  }
-  function tickHint(dt) {
-    if (G.hintT > 0) {
-      G.hintT -= dt;
-      if (G.hintT <= 0 && hintEl) hintEl.classList.remove('show');
-    }
-  }
+  const laneX = (i) => LANES[clamp(i, -1, 1) + 1];
+  const metersOf = (d) => d / 26;
 
-  /* =============================================================== run control */
+  /* ---- input: four actions, no gestures ---------------------------------- */
+  const In = {
+    queue: [],
+    push(a) { this.queue.push(a); if (this.queue.length > 3) this.queue.shift(); },
+    take() { return this.queue.shift() || null; },
+    clear() { this.queue.length = 0; }
+  };
+
   function startRun() {
     G.mode = 'intro';
     G.introT = 0;
     G.time = 0; G.dist = 0; G.meters = 0; G.coins = 0; G.gap = 1;
-    G.obstacles.length = 0; G.pickups.length = 0; G.parts.length = 0; G.floats.length = 0;
-    G.speed = 0; G.spawnTimer = 1.15; G.sandwichTimer = rnd(T.sandwichEvery[0], T.sandwichEvery[1]);
-    G.lastOverhead = false; G.lastType = ''; G.catchT = 0; G.flash = 0;
-    G.hitStop = 0; G.slowMo = 1; G.paused = false; G.seen = {}; G.newBest = false;
-    G.shoutT = 2.2; G.runCoins = 0; G.prevBestMeters = Save.data.bestMeters || 0;
+    G.speed = T3.startSpeed * 0.5;
+    G.ents = []; G.dust = []; G.floats = [];
+    G.nextSpawn = 700; G.spawnGap = 820; G.nextSandwich = 2400;
+    G.catchT = 0; G.flash = 0; G.hitStop = 0; G.slowMo = 1;
+    G.paused = false; G.newBest = false; G.runCoins = 0;
+    G.prevBestMeters = Save.data.bestMeters || 0;
+    G.camX = 0; G.camShake = 0;
     const p = G.player;
-    p.y = 0; p.vy = 0; p.grounded = true; p.coyote = 0; p.state = 'crouch'; p.stateT = 0;
-    p.sliding = 0; p.slideCd = 0; p.phase = 0; p.sx = 1.08; p.sy = 0.86;
-    p.stumbleT = 0; p.invuln = 0; p.airT = 0; p.crouchT = 0.18; p.pendingSlide = false; p.duck = 0;
-    p.tricks = 0; p.spin = 0; p.spinT = 0;
-    for (const c of G.chasers) { c.mood = 'run'; c.moodT = 0; }
-    Cam.reset();
-    Input.pending = null;
-    hideAllScreens();
-    $('hud').classList.remove('hidden');
-    updateHud(true);
-    Sound.resume();
-    Sound.startAmbience();
-    Sound.startMusic();
+    p.lane = 0; p.x = 0; p.y = 0; p.vy = 0; p.grounded = true; p.coyote = 0;
+    p.slideT = 0; p.slideCd = 0; p.pose = 'run'; p.phase = 0; p.tilt = 0; p.hurtT = 0;
+    In.clear();
+    Save.data.runs = (Save.data.runs || 0) + 1;
+    Save.save();
   }
 
   function beginRun() {
     G.mode = 'run';
-    G.speed = T.startSpeed * 0.55;
-    showHint('دوس تنط', 1.5, 'tap');
+    G.speed = T3.startSpeed;
+    Sound.startMusic();
   }
 
   function caught() {
-    if (G.mode !== 'run' && G.mode !== 'intro') return;
+    if (G.mode !== 'run') return;
     G.mode = 'catch';
     G.catchT = 0;
-    G.slowMo = T.slowMoOnCatch;
-    Cam.kick(12);
-    Cam.targetZoom = 1.10;
-    G.flash = 0.5;
-    Sound.stopMusic();
-    Sound.sfxCaught();
-    buzz([40, 60, 90]);
-    G.player.sliding = 0;
-    G.player.state = 'stumble';
+    G.slowMo = T3.slowMoOnCatch;
+    G.flash = 0.45;
+    G.camShake = 9;
+    Sound.sfxHit && Sound.sfxHit();
+    buzz(24);
   }
 
   function endRun() {
     G.mode = 'over';
-    const d = Save.data;
-    d.coins += G.coins;
-    d.runs = (d.runs || 0) + 1;
-    const meters = Math.round(G.meters);
-    if (G.coins > (d.best || 0)) { d.best = G.coins; G.newBest = true; }
-    if (meters > (d.bestMeters || 0)) d.bestMeters = meters;
+    G.slowMo = 1;
+    const m = Math.round(G.meters);
+    Save.data.coins = (Save.data.coins || 0) + G.coins;
+    if (m > (Save.data.bestMeters || 0)) { Save.data.bestMeters = m; G.newBest = true; }
+    if (G.coins > (Save.data.best || 0)) Save.data.best = G.coins;
     Save.save();
-    showGameOver();
   }
 
-  /* ============================================================== the director */
-  function difficulty() { return clamp(G.time / 55, 0, 1); }
-
-  /* spacing is measured in street pixels, not seconds, so the rhythm of taps
-     stays human while the world speeds up underneath it */
-  function spawnSpacing() {
-    const px = lerp(310, 262, difficulty());
-    return (px * rnd(0.96, 1.10)) / Math.max(120, G.speed);
-  }
-
-  function pickType() {
-    const p = difficulty();
-    const bag = ['pothole', 'pothole', 'cart', 'cart', 'tuktuk', 'tuktuk', 'vendor'];
-    if (!G.lastOverhead) { bag.push('laundry', 'laundry'); if (p > 0.2) bag.push('awning', 'awning'); }
-    let t = pick(bag), guard = 0;
-    while (t === G.lastType && guard++ < 4) t = pick(bag);
-    return t;
-  }
-
-  function spawnObstacle() {
-    const type = pickType();
-    const d = OBS[type];
-    const x = W + (d.w * K) / 2 + 18;
-    G.obstacles.push({ id: ++G.obsSeq, type, x, w: d.w, top: d.top, low: d.low, t: 0, hit: false });
-    G.lastType = type;
-    G.lastOverhead = d.low > 0;
-
-    if (!G.seen[type]) {
-      G.seen[type] = 1;
-      if (d.need === 'slide') { /* he ducks on his own: nothing to teach */ }
-      else if (type === 'pothole') showHint('نط على الحفرة', 1.8, 'tap');
-      else showHint('دوس تنط', 1.4, 'tap');
-    }
-
-    if (Math.random() < 0.75) {
-      if (d.need === 'jump') {
-        const n = rndi(3, 5);
-        const arcH = d.top * K + 54;
-        for (let i = 0; i < n; i++) {
-          const k = i / (n - 1);
-          G.pickups.push({
-            type: 'coin', x: x + (k - 0.5) * (d.w * K + 60),
-            y: GROUND - (arcH * Math.sin(Math.PI * (0.16 + k * 0.68)) + 22),
-            t: 0, ph: rnd(0, 6.28), got: false
-          });
-        }
-      } else if (Math.random() < 0.55) {
-        const n = rndi(3, 4);
-        for (let i = 0; i < n; i++) {
-          G.pickups.push({ type: 'coin', x: x + 62 + i * 34, y: GROUND - 30, t: 0, ph: rnd(0, 6.28), got: false });
-        }
+  /* ---- spawning ---------------------------------------------------------- */
+  function spawnRow() {
+    const d = clamp(G.time / 45, 0, 1);
+    const lane = rndi(-1, 1);
+    const roll = Math.random();
+    if (roll < 0.52) {
+      /* traffic in one lane, coins in another: a decision, not a coin flip */
+      const kind = pick(['tuktuk', 'car', 'cart', 'bus', 'handcart']);
+      G.ents.push({ type: kind, x: laneX(lane), z: FAR_Z, t: 0, hit: false });
+      const free = [-1, 0, 1].filter((l) => l !== lane);
+      const cl = pick(free);
+      for (let i = 0; i < 4; i++) {
+        G.ents.push({ type: 'coin', x: laneX(cl), y: 34, z: FAR_Z + i * 120, t: 0, got: false });
+      }
+    } else if (roll < 0.78) {
+      /* a pothole to jump, with coins strung over it */
+      G.ents.push({ type: 'pothole', x: laneX(lane), z: FAR_Z, t: 0, hit: false });
+      for (let i = 0; i < 3; i++) {
+        G.ents.push({ type: 'coin', x: laneX(lane), y: 46 + i * 6, z: FAR_Z - 60 + i * 90, t: 0, got: false });
+      }
+    } else {
+      /* a barrier to slide under, coins low behind it */
+      G.ents.push({ type: 'barrier', x: laneX(lane), z: FAR_Z, t: 0, hit: false });
+      /* the coins take a lane the barrier is not in: the reward must never
+         be the thing that kills him */
+      const safe = [-1, 0, 1].filter((l) => l !== lane);
+      const cl = pick(safe);
+      for (let i = 0; i < 4; i++) {
+        G.ents.push({ type: 'coin', x: laneX(cl), y: 34, z: FAR_Z + i * 120, t: 0, got: false });
       }
     }
+    G.spawnGap = lerp(840, 660, d) + rnd(-60, 80);
   }
 
   function spawnSandwich() {
-    G.pickups.push({ type: 'sandwich', x: W + 44, y: GROUND - rnd(34, 70), t: 0, ph: rnd(0, 6.28), got: false });
+    const lane = rndi(-1, 1);
+    G.ents.push({ type: 'sandwich', x: laneX(lane), y: 40, z: FAR_Z + 400, t: 0, got: false });
   }
 
-  /* ================================================================ the player */
-  function setPlayerState(s, dur) {
+  /* ---- the player -------------------------------------------------------- */
+  function moveLane(dir) {
     const p = G.player;
-    p.state = s;
-    p.stateT = dur || 0;
+    if (p.slideT > 0) return;
+    const target = clamp(p.lane + dir, -1, 1);
+    if (target === p.lane) { p.tilt = dir * 0.10; return; }
+    p.lane = target;
+    p.tilt = dir * 0.16;
+    Sound.sfxWhoosh && Sound.sfxWhoosh();
+    puff(0, 0, 3, 'rgba(236,220,186,0.9)');
+    buzz(6);
   }
 
-  function startJump() {
+  function doJump() {
     const p = G.player;
     if (!p.grounded && p.coyote <= 0) return;
-    p.grounded = false;
-    p.coyote = 0;
-    p.vy = T.jumpV;
-    p.airT = 0;
-    p.sliding = 0;
-    p.slideCd = 0;
-    setPlayerState('rise');
-    p.sx = 0.92; p.sy = 1.12;
-    Sound.sfxJump();
+    if (p.slideT > 0) { p.slideT = 0; }
+    p.grounded = false; p.coyote = 0;
+    p.vy = T3.jumpV;
+    p.pose = 'jump';
+    Sound.sfxJump && Sound.sfxJump();
     buzz(8);
-    puff(T.runnerX - 6, GROUND - 2, 4, 'rgba(236,220,186,1)', 50);
+    puff(0, 0, 4, 'rgba(236,220,186,1)');
   }
 
-  function startSlide(forced) {
+  function doSlide() {
     const p = G.player;
-    if (p.sliding > 0 || p.slideCd > 0) return;
-    if (!p.grounded && p.coyote <= 0) {
-      if (forced || p.airT < 0.17) { p.vy = -1500; p.pendingSlide = true; Sound.sfxSlide(); }
-      else { doTrick(); }
-      return;
-    }
-    p.sliding = T.slideTime;
-    p.slideCd = T.slideTime + T.slideCooldown;
-    p.crouchT = 0;
-    setPlayerState('slide');
-    p.sx = 1.08; p.sy = 0.94;
-    Sound.sfxSlide();
+    if (!p.grounded) { p.vy = Math.min(p.vy, -T3.jumpV * 0.6); }
+    if (p.slideCd > 0 || p.slideT > 0) return;
+    p.slideT = T3.slideTime;
+    p.slideCd = T3.slideTime + 0.12;
+    p.pose = 'slide';
+    Sound.sfxSlide && Sound.sfxSlide();
     buzz(6);
-    puff(T.runnerX - 16, GROUND - 3, 5, 'rgba(236,220,186,1)', 62, 0.4);
-  }
-
-  function doTrick() {
-    const p = G.player;
-    if (p.grounded || G.trickCd > 0) return;
-    p.spinT = 0.42;
-    p.tricks++;
-    G.trickCd = 0.6;
-    Sound.sfxWhoosh();
-    puff(T.runnerX, GROUND - p.y - 20, 4, 'rgba(255,236,200,1)', 70, 0.35);
-  }
-
-  function land(hard) {
-    const p = G.player;
-    p.y = 0; p.vy = 0; p.grounded = true; p.airT = 0;
-    setPlayerState('land', 0.11);
-    p.sx = 1.16; p.sy = 0.82;
-    Cam.bump = hard ? 4.2 : 2.6;
-    Cam.kick(hard ? 2.6 : 1.4);
-    ring(T.runnerX - 2, GROUND - 2, 'rgba(240,224,192,1)', 7, 70);
-    Sound.sfxLand();
-    if (p.pendingSlide) { p.pendingSlide = false; p.slideCd = 0; startSlide(true); }
-  }
-
-  /* one fixed simulation step */
-  function stepPlayer(dt) {
-    const p = G.player;
-
-    /* ---- intent: one press, one meaning ---- */
-    if (p.slideCd > 0) p.slideCd -= dt;
-    const intent = Input.peek();
-    if (intent) {
-      if (intent.kind === 'slide' && p.sliding <= 0 && p.slideCd <= 0) {
-        Input.take();
-        p.crouchT = 0;              /* a slide cancels a pending leap */
-        startSlide(false);
-      } else if (intent.kind === 'jump' && (p.grounded || p.coyote > 0)) {
-        Input.take();
-        if (p.sliding > 0) p.sliding = 0;
-        p.crouchT = T.anticipate;
-        setPlayerState('crouch');
-        p.sx = 1.10; p.sy = 0.84;
-      }
-    }
-
-    if (p.crouchT > 0) {
-      p.crouchT -= dt;
-      if (p.crouchT <= 0) startJump();
-    }
-
-    /* ---- vertical ---- */
-    if (!p.grounded) {
-      const rising = p.vy > 0;
-      let gNow = rising ? T.gUp : T.gDown;
-      if (rising && Input.jumpHeld) gNow *= (1 - T.holdGain);
-      p.vy -= gNow * dt;
-      p.y += p.vy * dt;
-      p.airT += dt;
-      if (p.y <= 0) land(p.vy < -520);
-      else if (rising && p.vy <= 0) setPlayerState('fall');
-    } else {
-      p.coyote = T.coyote;
-    }
-
-    /* ---- the street ducks him ----
-       laundry and awnings are passed by ducking, and he does it himself:
-       the only input in the game stays a tap to jump */
-    p.duck = 0;
-    for (let i = 0; i < G.obstacles.length; i++) {
-      const o = G.obstacles[i];
-      if (o.low > 0 && !o.hit) {
-        const half = (o.w * K * 0.44) / 2 + 20;
-        if (o.x + half > T.runnerX - 24 && o.x - half < T.runnerX + 22) { p.duck = 1; break; }
-      }
-    }
-
-    /* ---- slide timer ---- */
-    if (p.sliding > 0) {
-      p.sliding -= dt;
-      if (p.sliding <= 0) { p.sliding = 0; setPlayerState('run'); }
-      if (Math.random() < 0.5) puff(T.runnerX - 14, GROUND - 2, 1, 'rgba(236,220,186,0.9)', 18, 0.26);
-    }
-
-    /* ---- state timers ---- */
-    if (p.stateT > 0) {
-      p.stateT -= dt;
-      if (p.stateT <= 0 && (p.state === 'land' || p.state === 'stumble')) setPlayerState('run');
-    }
-    if (p.stumbleT > 0) p.stumbleT -= dt;
-    if (p.invuln > 0) p.invuln -= dt;
-    if (G.trickCd > 0) G.trickCd -= dt;
-    if (p.spinT > 0) {
-      p.spinT -= dt;
-      p.spin = (1 - p.spinT / 0.42) * Math.PI * 2;
-      if (p.spinT <= 0) p.spin = 0;
-    }
-
-    /* ---- squash and stretch settles back ---- */
-    const targetSx = p.sliding > 0 ? 1.06 : 1, targetSy = p.sliding > 0 ? 0.94 : 1;
-    const k = 1 - Math.pow(0.0005, dt);
-    p.sx = lerp(p.sx, targetSx, k);
-    p.sy = lerp(p.sy, targetSy, k);
-
-    /* ---- run cycle tied to effort, not distance ---- */
-    if (p.grounded && p.sliding <= 0) {
-      p.phase += dt * (G.speed / 26);
-    }
   }
 
   function onHit(o) {
+    o.hit = true;
+    G.gap -= T3.gapOnHit;
+    G.hitStop = T3.hitStop;
+    G.camShake = 7;
+    G.flash = 0.32;
     const p = G.player;
-    if (p.invuln > 0) return;
-    p.invuln = 0.9;
-    p.stumbleT = T.stumbleTime;
-    G.gap -= T.gapOnHit;
-    G.hitStop = T.hitStop;
-    G.flash = 0.42;
-    Cam.kick(9);
-    setPlayerState('stumble', 0.42);
-    Sound.sfxHit();
-    Sound.sfxStumbleVoice();
-    buzz(28);
-    ring(o.x, GROUND - 24, 'rgba(255,236,200,1)', 10, 120);
-    floatText(T.runnerX + 8, GROUND - 92, 'آه!', '#FF9B7A', 20);
-    /* the nearest chaser lunges at the sight of it */
-    G.chasers[0].mood = 'lunge';
-    G.chasers[0].moodT = 0.85;
-    /* kept for tuning: what was he doing when it hit */
-    G.hitLog = G.hitLog || [];
-    G.hitLog.push({ type: o.type, y: Math.round(p.y), st: p.state, g: p.grounded, vy: Math.round(p.vy), sl: p.sliding > 0, t: +G.time.toFixed(2) });
-    if (G.hitLog.length > 24) G.hitLog.shift();
+    p.hurtT = 0.42;
+    buzz(26);
+    Sound.sfxHit && Sound.sfxHit();
+    floatText('آه!', '#FF9B7A');
     if (G.gap <= 0) caught();
   }
 
-  /* ================================================================ the chase */
-  function chaserLayout() {
-    const back = clamp(1 - G.gap, 0, 1);
-    return [
-      { i: 0, x: 6 + back * 88, lift: 0, s: 0.88 + back * 0.04, dim: 1 },
-      { i: 1, x: -34 + back * 84, lift: 21, s: 0.72 + back * 0.03, dim: 0.98 },
-      { i: 2, x: -70 + back * 84, lift: 42, s: 0.76 + back * 0.03, dim: 0.95 }
-    ];
+  /* ---- particles --------------------------------------------------------- */
+  function puff(dx, dy, n, color) {
+    const p = G.player;
+    for (let i = 0; i < n; i++) {
+      G.dust.push({ x: p.x + dx + rnd(-16, 16), y: dy + rnd(0, 4), vx: rnd(-30, 30), vy: rnd(-8, 2), life: 0.4, max: 0.4, color: color || 'rgba(236,220,186,0.9)', r: rnd(2, 5) });
+    }
+  }
+  function floatText(text, color) {
+    G.floats.push({ text, color: color || '#FFE9A3', t: 0, life: 0.9, x: G.player.x, y: -60 });
   }
 
-  function tickChasers(dt) {
-    for (const c of G.chasers) {
-      if (c.moodT > 0) {
-        c.moodT -= dt;
-        if (c.moodT <= 0) c.mood = 'run';
+  /* ---- update ------------------------------------------------------------ */
+  function stepPlayer(dt) {
+    const p = G.player;
+    /* lane */
+    const tx = laneX(p.lane);
+    p.x = lerp(p.x, tx, 1 - Math.pow(0.0001, dt));
+    p.tilt = lerp(p.tilt, 0, 1 - Math.pow(0.001, dt));
+    /* jump */
+    if (!p.grounded) {
+      const gr = p.vy > 0 ? T3.gUp : T3.gDown;
+      p.vy -= gr * dt;
+      p.y += p.vy * dt;
+      if (p.y <= 0) {
+        p.y = 0; p.vy = 0; p.grounded = true;
+        p.pose = p.slideT > 0 ? 'slide' : 'run';
+        puff(0, 0, 5, 'rgba(240,224,192,1)');
+        G.camShake = Math.max(G.camShake, 2.5);
       }
     }
-    /* somebody shouts now and then, so they are not furniture */
-    G.shoutT -= dt;
-    if (G.shoutT <= 0 && G.mode === 'run') {
-      G.shoutT = rnd(3.4, 7.0);
-      const c = pick(G.chasers);
-      if (c.mood === 'run') { c.mood = 'shout'; c.moodT = 1.0; }
+    if (p.coyote > 0) p.coyote -= dt;
+    /* slide */
+    if (p.slideCd > 0) p.slideCd -= dt;
+    if (p.slideT > 0) {
+      p.slideT -= dt;
+      if (p.slideT <= 0) { p.slideT = 0; if (p.grounded) p.pose = 'run'; }
     }
+    if (p.hurtT > 0) p.hurtT -= dt;
+    if (p.grounded && p.slideT <= 0 && p.pose !== 'run') p.pose = 'run';
+    /* run cycle */
+    const pace = Math.max(G.speed, 120) / 34;
+    p.phase += dt * pace;
+    /* camera follows the lane a little */
+    G.camX = lerp(G.camX, p.x * 0.45, 1 - Math.pow(0.002, dt));
   }
 
-  function drawChasers() {
-    const list = chaserLayout();
-    const phase = G.dist * 0.055;
-    for (let n = list.length - 1; n >= 0; n--) {
-      const L = list[n];
-      const c = G.chasers[L.i];
-      let x = L.x;
-      if (c.mood === 'lunge') x += 9;
-      if (c.mood === 'eat') x -= 16;
-      if (x < -95) continue;
-      const feet = GROUND - L.lift;
-      g.fillStyle = 'rgba(50,30,18,0.16)';
-      g.beginPath();
-      g.ellipse(x, feet + 2, 20 * L.s * K, 4.6 * L.s * K, 0, 0, 7);
-      g.fill();
-      drawChaser(c.kind, x, feet, L.s * K, phase + n * 1.1, G.time, L.dim, c.mood);
-    }
-  }
-
-  /* ================================================================== update */
-  function updateRun(dt) {
+  function updateEnts(dt) {
     const p = G.player;
+    const px = p.x;
+    for (let i = G.ents.length - 1; i >= 0; i--) {
+      const o = G.ents[i];
+      o.z -= G.speed * dt;
+      o.t += dt;
+      if (o.z < -520) { G.ents.splice(i, 1); continue; }
+
+      if (o.type === 'coin' || o.type === 'sandwich') {
+        if (o.got) continue;
+        if (Math.abs(o.z) < 60 && Math.abs(o.x - px) < 58 && Math.abs(o.y - (p.y + 30)) < 62) {
+          o.got = true;
+          if (o.type === 'coin') {
+            G.coins += 1; G.runCoins++;
+            floatText('+1', '#FFE9A3');
+            Sound.sfxCoin && Sound.sfxCoin(Math.min(G.runCoins, 12));
+          } else {
+            G.gap = Math.min(1, G.gap + T3.gapOnSandwich);
+            floatText('نفسك رجع', '#B6E8A0');
+            Sound.sfxSandwich && Sound.sfxSandwich();
+          }
+          G.ents.splice(i, 1);
+        }
+        continue;
+      }
+
+      if (o.hit) continue;
+      if (Math.abs(o.z) > 70) continue;
+      if (Math.abs(o.x - px) > 56) continue;
+      const k = TRAFFIC[o.type];
+      if (o.type === 'pothole') {
+        if (p.y < 26) onHit(o);
+      } else if (o.type === 'barrier') {
+        if (p.slideT <= 0) onHit(o);
+      } else {
+        /* traffic: only a lane change saves him, unless he is well over it */
+        if (p.y < k.h * 0.9) onHit(o);
+      }
+    }
+  }
+
+  function updateRun(dt) {
     G.time += dt;
-
-    const slow = p.stumbleT > 0 ? T.stumbleSlow : 1;
-    const base = lerp(T.startSpeed, T.topSpeed, clamp(G.time / T.rampSeconds, 0, 1));
-    G.speed = base * slow;
+    const k = clamp(G.time / T3.rampSeconds, 0, 1);
+    G.speed = lerp(T3.startSpeed, T3.topSpeed, k);
     G.dist += G.speed * dt;
-    G.meters = G.dist / 34;
-    G.scroll += G.speed * dt;
-    Sound.setSpeed(base);
-
-    G.gap -= (T.gapA + T.gapB * G.time) * dt;
+    G.meters = metersOf(G.dist);
+    G.gap -= (T3.gapA + T3.gapB * G.time) * dt;
+    if (G.gap <= 0) { G.gap = 0; caught(); return; }
 
     stepPlayer(dt);
-    tickChasers(dt);
+    updateEnts(dt);
 
-    if (p.grounded && Math.random() < 0.22) {
-      puff(T.runnerX - 12, GROUND - 1, 1, 'rgba(236,220,186,0.8)', 16, 0.26);
-    }
-
-    /* spawns: the street stays clear until he is up to speed, so the very
-       first jump is never a coin toss */
-    G.spawnTimer -= dt;
-    if (G.spawnTimer <= 0) { spawnObstacle(); G.spawnTimer = spawnSpacing(); }
-    G.sandwichTimer -= dt;
-    if (G.sandwichTimer <= 0) { spawnSandwich(); G.sandwichTimer = rnd(T.sandwichEvery[0], T.sandwichEvery[1]); }
-
-    /* obstacles */
-    const px = T.runnerX;
-    const pBot = GROUND - p.y;
-    const ducking = p.sliding > 0 || p.duck > 0;
-    const pTop = pBot - (ducking ? 26 : 56) * K;
-    const pL = px - (ducking ? 16 : 14);
-    const pR = px + (ducking ? 16 : 14);
-
-    for (let i = G.obstacles.length - 1; i >= 0; i--) {
-      const o = G.obstacles[i];
-      o.x -= G.speed * dt;
-      o.t += dt;
-      if (o.x < -o.w * K) { G.obstacles.splice(i, 1); continue; }
-      if (o.hit) continue;
-      const ow = o.w * K * (o.low > 0 ? 0.44 : 0.46);
-      const oL = o.x - ow / 2, oR = o.x + ow / 2;
-      const oTop = GROUND - o.top * K * 0.86;
-      const oBot = o.low > 0 ? GROUND - o.low * K : GROUND;
-      if (pR > oL && pL < oR && pBot > oTop && pTop < oBot) { o.hit = true; onHit(o); }
-    }
-
-    /* pickups */
-    for (let i = G.pickups.length - 1; i >= 0; i--) {
-      const k = G.pickups[i];
-      k.x -= G.speed * dt;
-      k.t += dt;
-      if (k.x < -40) { G.pickups.splice(i, 1); continue; }
-      if (k.got) continue;
-      if (Math.abs(k.x - px) < 30 && k.y > pTop - 22 && k.y < pBot + 18) {
-        k.got = true;
-        if (k.type === 'coin') {
-          G.coins += T.coinValue;
-          G.runCoins++;
-          sparkle(k.x, k.y, 5);
-          floatText(k.x, k.y - 12, '+1', '#FFE9A3', 16);
-          Sound.sfxCoin(Math.min(G.runCoins, 12));
-        } else {
-          G.gap = Math.min(1, G.gap + T.gapOnSandwich);
-          sparkle(k.x, k.y, 12);
-          floatText(k.x, k.y - 16, 'نفسك رجع', '#B6E8A0', 17);
-          Sound.sfxSandwich();
-          buzz(14);
-          G.flash = 0.22;
-          /* the joke the sandwich was always supposed to make: they stop to eat */
-          G.chasers[1].mood = 'eat';
-          G.chasers[1].moodT = 1.7;
-        }
-        G.pickups.splice(i, 1);
-      }
-    }
-
-    if (G.gap <= 0) caught();
-    Cam.update(dt, p.y, G.speed);
-    updateHud(false);
+    /* rows are scheduled by distance travelled, so the road never runs dry */
+    if (G.dist >= G.nextSpawn) { spawnRow(); G.nextSpawn = G.dist + G.spawnGap; }
+    if (G.dist >= G.nextSandwich) { spawnSandwich(); G.nextSandwich = G.dist + rnd(5600, 9000); }
   }
 
   function updateIntro(dt) {
     G.introT += dt;
-    /* the first frame is already moving: no frozen picture to sit through */
-    G.speed = lerp(T.startSpeed * 0.55, T.startSpeed, clamp(G.introT / 0.6, 0, 1));
+    G.speed = lerp(T3.startSpeed * 0.5, T3.startSpeed, clamp(G.introT / 0.6, 0, 1));
     G.dist += G.speed * dt;
-    G.scroll += G.speed * dt;
-    const p = G.player;
-    if (p.crouchT > 0) { p.crouchT -= dt; if (p.crouchT <= 0) { p.crouchT = 0; p.sx = 1; p.sy = 1; setPlayerState('run'); } }
-    p.phase += dt * (Math.max(G.speed, 60) / 26);
-    p.sx = lerp(p.sx, 1, 1 - Math.pow(0.0005, dt));
-    p.sy = lerp(p.sy, 1, 1 - Math.pow(0.0005, dt));
-    tickChasers(dt);
-    Cam.update(dt, 0, G.speed);
-    if (G.introT > 1.05) beginRun();
+    G.player.phase += dt * (G.speed / 34);
+    if (G.introT > 0.85) beginRun();
   }
 
   function updateCatch(dt) {
     G.catchT += dt;
-    const p = G.player;
-    if (G.catchT > 0.30 && p.state !== 'grab') { setPlayerState('grab', 99); p.sx = 1; p.sy = 1; }
-    if (G.catchT > 1.20) endRun();
-    Cam.update(dt, 0, G.speed);
-    updateHud(false);
+    G.player.phase += dt * 3;
+    if (G.catchT > 0.85) endRun();
   }
 
-  /* ================================================================== render */
-  function drawGround() {
-    g.fillStyle = '#C9A87C';
-    g.fillRect(0, GROUND - 24, W, 20);
-    g.fillStyle = '#B69368';
-    const tile = 46;
-    let off = -(G.scroll % tile);
-    for (let x = off; x < W; x += tile) g.fillRect(x, GROUND - 24, 1.5, 20);
-    g.fillStyle = '#A98B62';
-    g.fillRect(0, GROUND - 4, W, 5);
-    g.fillStyle = '#4A4038';
-    g.fillRect(0, GROUND + 1, W, H - GROUND);
-    const seam = 150;
-    off = -(G.scroll % seam);
-    for (let x = off; x < W + seam; x += seam) {
-      g.fillStyle = 'rgba(30,25,21,0.35)';
-      g.fillRect(x, GROUND + 1, 2, H - GROUND);
+  function stepSim(dt) {
+    if (G.mode === 'intro') updateIntro(dt);
+    else if (G.mode === 'run') updateRun(dt);
+    else if (G.mode === 'catch') updateCatch(dt);
+
+    for (let i = G.dust.length - 1; i >= 0; i--) {
+      const d = G.dust[i];
+      d.life -= dt; d.x += d.vx * dt; d.y += d.vy * dt;
+      if (d.life <= 0) G.dust.splice(i, 1);
     }
-    const crack = 97;
-    off = -(G.scroll % crack);
-    for (let x = off; x < W + crack; x += crack) {
-      g.strokeStyle = 'rgba(28,23,20,0.45)';
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.moveTo(x, GROUND + 8);
-      g.lineTo(x + 9, GROUND + 20);
-      g.lineTo(x + 4, GROUND + 32);
-      g.stroke();
+    for (let i = G.floats.length - 1; i >= 0; i--) {
+      const f = G.floats[i];
+      f.t += dt; f.y -= 26 * dt;
+      if (f.t > f.life) G.floats.splice(i, 1);
     }
-    g.fillStyle = 'rgba(255,205,150,0.10)';
-    g.fillRect(0, GROUND + 1, W, 16);
-    g.fillStyle = 'rgba(28,20,14,0.30)';
-    g.fillRect(0, H - 70, W, 70);
+    if (G.camShake > 0) G.camShake = Math.max(0, G.camShake - dt * 34);
+    if (G.flash > 0) G.flash = Math.max(0, G.flash - dt * 2.4);
+    if (G.hintT > 0) G.hintT -= dt;
   }
 
-  function playerPose() {
-    const p = G.player;
-    if (p.state === 'grab') return 'grab';
-    if (p.sliding > 0 || p.duck > 0) return 'slide';
-    if (p.crouchT > 0) return 'crouch';
-    if (p.state === 'stumble') return 'stumble';
-    if (p.state === 'land') return 'land';
-    if (!p.grounded) return p.vy > 40 ? 'rise' : 'fall';
-    return 'run';
-  }
-
-  function drawPlayer() {
-    const p = G.player;
-    const feetY = GROUND - p.y;
-    const pose = playerPose();
-    const k = clamp(1 - p.y / 200, 0.32, 1);
-    g.fillStyle = 'rgba(50,30,18,' + (0.26 * k).toFixed(3) + ')';
-    g.beginPath();
-    g.ellipse(T.runnerX, GROUND + 3, 20 * k * K, 5.4 * k * K, 0, 0, 7);
-    g.fill();
-
-    let alpha = 1;
-    if (p.invuln > 0) alpha = (Math.floor(p.invuln * 14) % 2) ? 0.45 : 1;
-
-    g.save();
-    if (p.spinT > 0) {
-      g.translate(T.runnerX, feetY - 34 * K);
-      g.rotate(p.spin);
-      g.translate(-T.runnerX, -(feetY - 34 * K));
-    }
-    drawRunner(T.runnerX, feetY, K, currentChar(), {
-      pose, phase: p.phase, sx: p.sx, sy: p.sy, t: G.time
-    });
-    g.restore();
-  }
-
-  function drawSpeedLines() {
-    const k = clamp((G.speed - 300) / 132, 0, 1);
-    if (k <= 0.02) return;
-    g.strokeStyle = 'rgba(255,244,220,' + (0.12 * k).toFixed(3) + ')';
-    g.lineWidth = 2;
-    for (let i = 0; i < 6; i++) {
-      const y = GROUND - 40 - ((i * 97 + (G.scroll * 0.7) % 97) % 150);
-      const x = ((i * 137 + G.scroll * 1.6) % (W + 200)) - 100;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + 40 + 30 * k, y);
-      g.stroke();
-    }
-  }
-
+  /* ---- render ------------------------------------------------------------ */
   function render() {
-    Cam.push();
+    const shake = G.camShake > 0.1 ? rnd(-G.camShake, G.camShake) : 0;
+    g.save();
+    if (shake) g.translate(shake * 0.5, shake * 0.35);
 
-    if (skyCache) g.drawImage(skyCache.c, -skyCache.pad, -skyCache.pad, W + skyCache.pad * 2, GROUND + skyCache.pad * 2);
-    else { g.fillStyle = skyGrad; g.fillRect(-40, -40, W + 80, GROUND + 60); }
+    drawBackdrop(G.camX, G.dist);
+    drawRoad(G.camX);
+    drawProps(G.dist);
 
-    Sky.draw();
-
-    blitLayer(BG.mid, G.scroll, 0.30, GROUND - 12);
-    blitLayer(BG.near, G.scroll, 0.58, GROUND - 6);
-
-    g.fillStyle = laneGrad;
-    g.fillRect(0, GROUND - 160, W, 194);
-
-    drawGround();
-
-    for (const o of G.obstacles) drawObstacle(o);
-    for (const k of G.pickups) {
-      if (k.type === 'coin') drawCoin(k.x, k.y, k.t, k.ph);
-      else drawSandwich(k.x, k.y, k.t);
+    /* everything on the road, far to near */
+    const sorted = G.ents.slice().sort((a, b) => b.z - a.z);
+    for (const o of sorted) {
+      if (o.z < -110 || o.z > FAR_Z) continue;   /* past him: out of the frame */
+      if (o.type === 'coin') drawCoin(o);
+      else if (o.type === 'sandwich') drawSandwich(o);
+      else if (o.type === 'pothole') {
+        const p = proj(o.x, 0, o.z);
+        if (p) {
+          const w = 58 * p.s, h = 18 * p.s;
+          g.fillStyle = 'rgba(24,18,14,0.85)';
+          g.beginPath(); g.ellipse(p.x, p.y - h * 0.2, w, h, 0, 0, 7); g.fill();
+          g.fillStyle = 'rgba(90,72,54,0.9)';
+          g.beginPath(); g.ellipse(p.x, p.y - h * 0.45, w * 0.9, h * 0.7, 0, 0, 7); g.fill();
+        }
+      } else drawTraffic(o);
     }
 
-    drawSpeedLines();
-    drawChasers();
-    drawPlayer();
-
-    if (G.mode === 'catch') {
-      const k = clamp(G.catchT / 0.5, 0, 1);
-      const L = chaserLayout()[0];
-      const gx = lerp(L.x, T.runnerX - 24, easeOut(k));
-      drawChaser(0, gx, GROUND - L.lift, L.s * K * 1.02, G.dist * 0.02, G.time, 1, 'lunge');
-    }
-
-    drawParticles();
-    drawFloats();
-
-    if (G.flash > 0) {
-      g.fillStyle = 'rgba(255,120,80,' + (G.flash * 0.45).toFixed(3) + ')';
-      g.fillRect(-40, -40, W + 80, H + 80);
-    }
-
-    Cam.pop();
-
-    const danger = clamp((0.34 - G.gap) / 0.34, 0, 1);
-    if (danger > 0.01 && (G.mode === 'run' || G.mode === 'catch')) {
-      g.globalAlpha = 0.42 * danger * (0.75 + 0.25 * Math.sin(G.time * 9));
-      g.fillStyle = dangerGrad;
-      g.fillRect(0, 0, W, H);
+    /* him (not on the card screen: the card draws its own) */
+    const pp = proj(G.player.x, G.player.y, 0);
+    if (pp && G.mode !== 'over') {
+      const hurt = G.player.hurtT > 0 ? (Math.sin(G.player.hurtT * 60) > 0 ? 0.6 : 1) : 1;
+      g.globalAlpha = hurt;
+      drawRunnerBack(pp.x, pp.y, pp.s * 2.5, currentChar(), {
+        pose: G.player.pose, phase: G.player.phase, tilt: G.player.tilt
+      });
       g.globalAlpha = 1;
     }
-  }
 
-  /* ==================================================================== input */
-  function bindInput() {
-    const app = $('app');
-    const zoneY = () => H * 0.70;
-    const onDown = (e) => {
-      /* the intro plays in full once, for the first run of his life. After
-         that a tap gets him into the game, because on run twenty he will
-         resent every one of those seconds. */
-      if (G.mode === 'intro') {
-        if ((Save.data.runs || 0) > 0) beginRun();
-        return;
+    /* he is on your heels: the uncle leans into the frame when the meter runs low,
+       which keeps him behind the camera and still makes him the threat */
+    const danger = clamp((0.45 - G.gap) / 0.45, 0, 1);
+    if (danger > 0.01 && pp) {
+      /* he comes up the middle, in the gap between the two thumb clusters,
+         so the pads stay clear on both sides */
+      const cx = W / 2 + (G.player.lane === 0 ? (G.player.x >= 0 ? -34 : 34) : (G.player.lane > 0 ? -52 : 52));
+      const feetY = H + 40 - 30 * danger;
+      g.save();
+      g.globalAlpha = 0.5 + 0.5 * danger;
+      drawChaser(0, cx, feetY, 1.95 + danger * 0.75, G.player.phase * 0.85, G.time, 1, danger > 0.62 ? 'lunge' : 'run');
+      g.restore();
+      const gr = g.createLinearGradient(0, H - 150, 0, H);
+      gr.addColorStop(0, 'rgba(40,16,10,0)');
+      gr.addColorStop(1, 'rgba(40,16,10,' + (0.38 * danger).toFixed(2) + ')');
+      g.fillStyle = gr;
+      g.fillRect(0, H - 150, W, 150);
+    }
+
+    /* dust and floaters, in screen space near the player */
+    if (pp) {
+      for (const d of G.dust) {
+        const a = clamp(d.life / d.max, 0, 1);
+        g.fillStyle = d.color;
+        g.globalAlpha = a * 0.8;
+        g.beginPath(); g.arc(pp.x + d.x * 0.9, pp.y + d.y, d.r * pp.s, 0, 7); g.fill();
       }
-      if (G.mode !== 'run') return;
-      if (G.paused) { G.paused = false; showHint('', 0); return; }
-      const t = e.changedTouches ? e.changedTouches[0] : e;
-      if (e.cancelable) e.preventDefault();
-      Input.press(performance.now() / 1000, t.clientY > zoneY() ? 'low' : 'high');
-    };
-    const onUp = (e) => {
-      if (e.cancelable) e.preventDefault();
-      Input.release();
-    };
-    /* pause: small, in the top gap between the two pills, and it swallows its
-       own tap so it can never cost him a jump */
-    const pauseBtn = $('btn-pause');
-    if (pauseBtn) {
-      const onPause = (e) => {
-        if (e.cancelable) e.preventDefault();
-        e.stopPropagation();
-        if (G.mode !== 'run') return;
-        if (G.paused) { G.paused = false; showHint('', 0); }
-        else { G.paused = true; showHint('واقف — دوس تكمل', 99); }
-      };
-      pauseBtn.addEventListener('touchstart', onPause, { passive: false });
-      pauseBtn.addEventListener('mousedown', onPause);
-    }
-    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
-      app.addEventListener('touchstart', onDown, { passive: false });
-      app.addEventListener('touchend', onUp, { passive: false });
-      app.addEventListener('touchcancel', onUp, { passive: false });
-    } else {
-      app.addEventListener('mousedown', onDown);
-      app.addEventListener('mouseup', onUp);
-    }
-    app.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-    document.addEventListener('gesturestart', (e) => e.preventDefault());
-    document.addEventListener('dblclick', (e) => e.preventDefault());
-  }
-
-  /* ====================================================================== HUD */
-  const hudCache = { coins: -1, meters: -1, gap: -1, cls: '' };
-  let breathEl = null;
-
-  function updateHud(force) {
-    if (!breathEl) breathEl = $('breath-fill');
-    if (G.coins !== hudCache.coins) { hudCache.coins = G.coins; $('hud-coins').textContent = G.coins; }
-    const m = Math.floor(G.meters);
-    if (m !== hudCache.meters) { hudCache.meters = m; $('hud-meters').textContent = m; }
-    const gap = clamp(G.gap, 0, 1);
-    if (force || Math.abs(gap - hudCache.gap) > 0.004) {
-      hudCache.gap = gap;
-      if (breathEl) breathEl.style.transform = 'scaleX(' + gap.toFixed(3) + ')';
-      const cls = gap < 0.22 ? 'danger' : gap < 0.48 ? 'warn' : '';
-      if (cls !== hudCache.cls) {
-        hudCache.cls = cls;
-        if (breathEl) breathEl.className = 'breath-fill' + (cls ? ' ' + cls : '');
+      g.globalAlpha = 1;
+      for (const f of G.floats) {
+        const a = clamp(1 - f.t / f.life, 0, 1);
+        g.globalAlpha = a;
+        g.fillStyle = f.color;
+        g.font = '700 ' + Math.round(17 * pp.s) + 'px system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.fillText(f.text, pp.x + f.x * 0.8, pp.y + f.y * pp.s);
       }
+      g.globalAlpha = 1;
+      g.textAlign = 'left';
+    }
+
+    g.restore();
+
+    /* while the uncle is crowding him the pads go solid, so the threat can
+       never blur the buttons that get him out of it */
+    const pad = document.getElementById('pad');
+    if (pad) {
+      if (danger > 0.12) pad.classList.add('danger'); else pad.classList.remove('danger');
+    }
+
+    /* hit flash */
+    if (G.flash > 0.01) {
+      g.fillStyle = 'rgba(190,40,28,' + (G.flash * 0.55).toFixed(3) + ')';
+      g.fillRect(0, 0, W, H);
     }
   }
 
-  /* =================================================================== screens */
-  const SCREENS = ['screen-start', 'screen-over', 'screen-chars', 'screen-unlock'];
-  function hideAllScreens() { for (const id of SCREENS) $(id).classList.add('hidden'); }
-  function showScreen(id) { hideAllScreens(); $(id).classList.remove('hidden'); }
+  /* ==========================================================================
+     the screen around it: buttons, HUD, screens, the card
+     ======================================================================== */
 
-  /* the art shows the uncle, so the line is always his */
-  const CATCH_LINES = [
-    'هات العيش يا واد!',
-    'العم حمدي مسكك من قفاك',
-    'الأذان أذّن وإنت لسه في الشارع',
-    'جريت كده ليه يا ابني؟',
-    'الشارع كله شافك'
-  ];
-
-  function affordableChar() {
-    const d = Save.data;
-    for (const c of CHARS) if (d.unlocked.indexOf(c.id) < 0 && d.coins >= c.price) return c;
-    return null;
+  const $ = (id) => document.getElementById(id);
+  function showScreen(id) {
+    ['screen-start', 'screen-over', 'screen-chars', 'screen-unlock'].forEach((s) => {
+      const el = $(s); if (el) el.classList.add('hidden');
+    });
+    if (id) { const el = $(id); if (el) el.classList.remove('hidden'); }
   }
-
-  function showStart() {
-    G.mode = 'start';
-    G.gap = 1; G.speed = 0;
-    G.obstacles.length = 0; G.pickups.length = 0;
-    $('hud').classList.add('hidden');
-    showScreen('screen-start');
-    const d = Save.data;
-    $('start-best').innerHTML = d.best > 0
-      ? 'أحسن جيم: <b>' + d.best + '</b> جنيه · <b>' + (d.bestMeters || 0) + '</b> متر'
-      : 'لسه مفيش جيم متسجل';
-    $('btn-sound').textContent = d.sound ? '🔊' : '🔇';
-    updateWallet();
+  function hideHud() {
+    const h = $('hud'); if (h) h.classList.add('hidden');
+    const p = $('pad'); if (p) p.classList.add('hidden');
   }
-
-  function showGameOver() {
-    $('hud').classList.add('hidden');
-    showScreen('screen-over');
-    const d = Save.data;
-    const meters = Math.round(G.meters);
-    const prevBest = G.prevBestMeters || 0;
-    $('over-coins').textContent = G.coins;
-    $('over-meters').textContent = meters;
-    $('over-time').textContent = G.time.toFixed(0);
-    $('over-line').textContent = pick(CATCH_LINES);
-    /* what he nearly did, said plainly, because that is what makes him tap again */
-    const delta = $('over-delta');
-    if (prevBest <= 0) {
-      delta.className = 'over-delta good';
-      delta.textContent = 'أول جيم ليك — بقى عندك رقم تعده';
-    } else if (G.meters > prevBest) {
-      delta.className = 'over-delta good';
-      delta.textContent = 'كسرت رقمك القديم بـ ' + Math.round(G.meters - prevBest) + ' متر';
-    } else {
-      const gapM = Math.round(prevBest - G.meters);
-      delta.className = 'over-delta';
-      delta.textContent = gapM <= 15
-        ? 'ناقصك ' + gapM + ' متر بس عن أحسن جيم'
-        : 'ناقصك ' + gapM + ' متر عن أحسن جيم';
-    }
-    if (prevBest <= 0) {
-      /* first run: a comparison with nothing is noise, so say what is next instead */
-      const nextCh = CHARS.filter((c) => d.unlocked.indexOf(c.id) < 0).sort((a, b) => a.price - b.price)[0];
-      const left = nextCh ? nextCh.price - (d.coins || 0) : -1;
-      const bestEl = $('over-best');
-      if (nextCh && left > 0) {
-        bestEl.style.display = '';
-        bestEl.innerHTML = 'فاضل <b>' + left + '</b> جنيه وتفتح ' + nextCh.name;
-      } else {
-        /* nothing to compare and nothing to aim at: the line earns its space or goes */
-        bestEl.style.display = 'none';
-      }
-    } else {
-      const bestEl2 = $('over-best');
-      bestEl2.style.display = '';
-      bestEl2.innerHTML = 'أحسن جيم: <b>' + (d.bestMeters || 0) + '</b> متر · <b>' + d.best + '</b> جنيه';
-    }
-    const art = $('over-art');
-    if (art) { const cw = Math.round(W * Math.min(DPR, 2)); art.width = cw; art.height = Math.round(cw * (200 / 300)); drawCatchArt(art); }
-    /* a name belongs here, the first time he saves a score, and nowhere else */
-    const nameRow = $('name-row');
-    if (nameRow) {
-      if (!Save.data.name && (Save.data.runs || 0) >= 1) nameRow.classList.remove('hidden');
-      else nameRow.classList.add('hidden');
-    }
-    const nudge = $('over-nudge');
-    const c = affordableChar();
-    if (c) { nudge.classList.remove('hidden'); nudge.textContent = 'بقى معاك فلوس تفتح ' + c.name; }
-    else nudge.classList.add('hidden');
-    updateWallet();
+  function showHud() {
+    const h = $('hud'); if (h) h.classList.remove('hidden');
+    const p = $('pad'); if (p) p.classList.remove('hidden');
   }
 
   function updateWallet() { const w = $('wallet-coins'); if (w) w.textContent = Save.data.coins; }
 
-  /* the moment he gets caught, drawn for the card */
-  function drawCatchArt(cv) {
-    const c2 = cv.getContext('2d');
-    const k = cv.width / 300;      /* the art is authored in a 300x200 space */
-    c2.setTransform(k, 0, 0, k, 0, 0);
-    const prev = g;
-    g = c2;
-    const w = 300, h = 200;
-    /* warm wall behind */
-    const bg = c2.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#E79A57');
-    bg.addColorStop(1, '#C9743C');
-    c2.fillStyle = bg;
-    c2.fillRect(0, 0, w, h);
-    /* a shop awning stripe for place */
-    for (let i = 0; i < 7; i++) {
-      c2.fillStyle = i % 2 ? 'rgba(239,227,204,0.75)' : 'rgba(192,80,58,0.75)';
-      c2.fillRect((i * w) / 7, 0, w / 7 + 0.5, 20);
-    }
-    c2.fillStyle = 'rgba(60,30,20,0.22)';
-    c2.fillRect(0, 20, w, 3);
-    /* street */
-    c2.fillStyle = '#4A4038';
-    c2.fillRect(0, h - 28, w, 28);
-    c2.fillStyle = '#C9A87C';
-    c2.fillRect(0, h - 34, w, 7);
-    const feet = h - 28;
-    /* uncle right behind him, hand on his shoulder */
-    drawChaser(0, w * 0.38, feet - 2, 2.05, 0.6, 1.4, 1, 'lunge');
-    /* him, caught */
-    drawRunner(w * 0.63, feet, 2.25, currentChar(), { pose: 'grab', phase: 0, sx: 1, sy: 1, t: 1.2 });
-    /* a little puff of dust */
-    c2.fillStyle = 'rgba(240,224,192,0.55)';
-    for (let i = 0; i < 5; i++) {
-      c2.beginPath();
-      c2.arc(w * 0.5 + (i - 2) * 14, feet - 2 - (i % 2) * 5, 4 + (i % 3), 0, 7);
-      c2.fill();
-    }
-    g = prev;
+  function updateHud() {
+    const m = $('hud-meters'); if (m) m.textContent = Math.round(G.meters);
+    const c = $('hud-coins'); if (c) c.textContent = G.coins;
+    const b = $('breath-fill'); if (b) b.style.width = (clamp(G.gap, 0, 1) * 100).toFixed(1) + '%';
   }
 
+  function showHint(text, secs) {
+    const el = $('hint'), t = $('hint-text'), gs = $('hint-gesture');
+    if (!el) return;
+    if (gs) { gs.className = 'gesture'; gs.innerHTML = ''; }
+    if (t) t.textContent = text;
+    if (text) el.classList.add('show'); else el.classList.remove('show');
+    G.hint = text; G.hintT = secs || 2;
+  }
+  function tickHint(dt) {
+    if (G.hintT > 0) {
+      G.hintT -= dt;
+      if (G.hintT <= 0) { const el = $('hint'); if (el) el.classList.remove('show'); }
+    }
+  }
+
+  /* ---- character cards (kept from v2) ------------------------------------ */
   function drawCharArt(cv, ch, size) {
     const c2 = cv.getContext('2d');
     c2.setTransform(1, 0, 0, 1, 0, 0);
@@ -2324,8 +1823,52 @@
     g = prev;
   }
 
+  function drawCatchArt(cv) {
+    const c2 = cv.getContext('2d');
+    const k = cv.width / 300;
+    c2.setTransform(1, 0, 0, 1, 0, 0);
+    c2.clearRect(0, 0, cv.width, cv.height);
+    c2.setTransform(k, 0, 0, k, 0, 0);
+    const prev = g;
+    g = c2;
+    const w = 300, h = 200;
+    /* no road of its own: the frozen game frame behind the card is the road */
+    /* contact shadows first, so both stand on the frame's road */
+    c2.fillStyle = 'rgba(30,20,12,0.34)';
+    c2.beginPath(); c2.ellipse(w * 0.34, h - 24, 44, 9, 0, 0, 7); c2.fill();
+    c2.beginPath(); c2.ellipse(w * 0.60, h - 27, 52, 10, 0, 0, 7); c2.fill();
+    drawChaser(0, w * 0.34, h - 26, 2.0, 0.6, 1.4, 1, 'lunge');
+    drawRunnerBack(w * 0.60, h - 30, 2.5, currentChar(), { pose: 'run', phase: 1.2, tilt: 0.05 });
+    c2.fillStyle = 'rgba(240,224,192,0.45)';
+    for (let i = 0; i < 5; i++) {
+      c2.beginPath();
+      c2.arc(w * 0.46 + (i - 2) * 16, h - 14 - (i % 2) * 4, 4 + (i % 3), 0, 7);
+      c2.fill();
+    }
+    g = prev;
+  }
+
+  function onCardClick(ch, unlocked) {
+    const d = Save.data;
+    if (unlocked) { d.selected = ch.id; Save.save(); Sound.sfxTap(); buildCharCards(); return; }
+    if (d.coins >= ch.price) {
+      d.coins -= ch.price;
+      d.unlocked.push(ch.id);
+      d.selected = ch.id;
+      Save.save();
+      Sound.sfxUnlock && Sound.sfxUnlock();
+      buzz([18, 40, 18, 40, 60]);
+      showUnlock(ch);
+    } else {
+      Sound.sfxTap();
+      const w = $('wallet-coins');
+      if (w) { w.textContent = (ch.price - d.coins) + ' جنيه كمان'; setTimeout(() => { w.textContent = Save.data.coins; }, 1400); }
+    }
+  }
+
   function buildCharCards() {
     const box = $('cards');
+    if (!box) return;
     box.innerHTML = '';
     const d = Save.data;
     for (const ch of CHARS) {
@@ -2334,23 +1877,18 @@
       const canBuy = unlocked || d.coins >= ch.price;
       const card = document.createElement('div');
       card.className = 'card' + (selected ? ' selected' : '') + (!unlocked ? ' locked' : '') + (canBuy && !unlocked ? ' ready' : '');
-      card.setAttribute('role', 'button');
-      card.setAttribute('tabindex', '0');
       const cv = document.createElement('canvas');
       cv.className = 'card-art'; cv.width = 96; cv.height = 96;
       card.appendChild(cv);
       const name = document.createElement('div');
-      name.className = 'card-name'; name.textContent = (ch.id === 'hero' && Save.data.name) ? Save.data.name : ch.name;
+      name.className = 'card-name';
+      name.textContent = (ch.id === 'hero' && Save.data.name) ? Save.data.name : ch.name;
       card.appendChild(name);
       const desc = document.createElement('div');
       desc.className = 'card-desc'; desc.textContent = ch.desc;
       card.appendChild(desc);
       if (unlocked) {
-        if (selected) {
-          const b = document.createElement('div');
-          b.className = 'card-badge'; b.textContent = 'مختار';
-          card.appendChild(b);
-        }
+        if (selected) { const b = document.createElement('div'); b.className = 'card-badge'; b.textContent = 'مختار'; card.appendChild(b); }
       } else {
         const price = document.createElement('div');
         price.className = 'card-price';
@@ -2367,76 +1905,167 @@
     }
   }
 
-  function onCardClick(ch, unlocked) {
-    const d = Save.data;
-    if (unlocked) { d.selected = ch.id; Save.save(); Sound.sfxTap(); buildCharCards(); return; }
-    if (d.coins >= ch.price) {
-      d.coins -= ch.price;
-      d.unlocked.push(ch.id);
-      d.selected = ch.id;
-      Save.save();
-      Sound.sfxUnlock();
-      buzz([18, 40, 18, 40, 60]);
-      showUnlock(ch);
-    } else {
-      Sound.sfxTap();
-      const w = $('wallet-coins');
-      if (w) { w.textContent = (ch.price - d.coins) + ' جنيه كمان'; setTimeout(() => { w.textContent = Save.data.coins; }, 1400); }
-    }
-  }
-
   function showUnlock(ch) {
     showScreen('screen-unlock');
     $('unlock-name').textContent = ch.name;
     $('unlock-desc').textContent = ch.desc;
     const cv = $('unlock-art');
-    cv.width = 240; cv.height = 240;
-    drawCharArt(cv, ch, 240);
+    if (cv) { cv.width = 240; cv.height = 240; drawCharArt(cv, ch, 240); }
     updateWallet();
   }
 
-  function wireName() {
-    const ok = $('btn-name-ok'), inp = $('name-input'), row = $('name-row');
-    if (!ok || !inp) return;
-    const commit = () => {
-      const v = (inp.value || '').trim().replace(/\s+/g, ' ').slice(0, 14);
-      if (!v) { inp.focus(); return; }
-      Save.data.name = v; Save.save();
-      if (row) row.classList.add('hidden');
-      if (G.mode === 'chars') buildCharCards();
-      inp.blur();
-    };
-    ok.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); commit(); });
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
-    inp.addEventListener('touchstart', (e) => e.stopPropagation());
-    inp.addEventListener('mousedown', (e) => e.stopPropagation());
+  function affordableChar() {
+    const d = Save.data;
+    for (const c of CHARS) if (d.unlocked.indexOf(c.id) < 0 && d.coins >= c.price) return c;
+    return null;
+  }
+
+  /* ---- the card at the end ---------------------------------------------- */
+  const CATCH_LINES = [
+    'الشارع كله شافك',
+    'الأذان أذّن وإنت لسه في الشارع',
+    'العم حمدي مسكك من قفاك',
+    'العيش برد وهو لسه في إيدك'
+  ];
+
+  function showStart() {
+    G.mode = 'start';
+    hideHud();
+    showScreen('screen-start');
+    const b = $('start-best');
+    if (b) b.innerHTML = Save.data.bestMeters > 0
+      ? 'أحسن جيم: <b>' + Save.data.bestMeters + '</b> متر · <b>' + (Save.data.best || 0) + '</b> جنيه'
+      : 'لسه مفيش جيم متسجل';
   }
 
   function showChars() {
     G.mode = 'chars';
-    $('hud').classList.add('hidden');
+    hideHud();
     showScreen('screen-chars');
     updateWallet();
     buildCharCards();
   }
 
-  /* ===================================================================== loop */
-  let lastTs = 0, acc = 0;
-
-  function stepSim(dt) {
-    Input.tick(dt);
-    if (G.mode === 'intro') updateIntro(dt);
-    else if (G.mode === 'run') updateRun(dt);
-    else if (G.mode === 'catch') updateCatch(dt);
-    else if (G.mode === 'start' || G.mode === 'over' || G.mode === 'chars') {
-      G.scroll += (G.mode === 'start' ? 44 : 10) * dt;
-      G.dist += 44 * dt;
-      G.player.phase += dt * 1.6;
-      Cam.update(dt, 0, G.speed);
+  function showGameOver() {
+    hideHud();
+    showScreen('screen-over');
+    const d = Save.data;
+    const meters = Math.round(G.meters);
+    const prevBest = G.prevBestMeters || 0;
+    $('over-coins').textContent = G.coins;
+    $('over-meters').textContent = meters;
+    $('over-time').textContent = G.time.toFixed(0);
+    $('over-line').textContent = pick(CATCH_LINES);
+    const delta = $('over-delta');
+    if (prevBest <= 0) {
+      delta.className = 'over-delta good';
+      delta.textContent = 'أول جيم ليك — بقى عندك رقم تعده';
+    } else if (meters > prevBest) {
+      delta.className = 'over-delta good';
+      delta.textContent = 'كسرت رقمك القديم بـ ' + Math.round(meters - prevBest) + ' متر';
+    } else {
+      delta.className = 'over-delta';
+      delta.textContent = 'ناقصك ' + Math.round(prevBest - meters) + ' متر عن أحسن جيم';
     }
-    updateParticles(dt);
+    const bestEl = $('over-best');
+    if (prevBest <= 0) {
+      const nextCh = CHARS.filter((c) => d.unlocked.indexOf(c.id) < 0).sort((a, b) => a.price - b.price)[0];
+      const left = nextCh ? nextCh.price - (d.coins || 0) : -1;
+      if (nextCh && left > 0) {
+        bestEl.style.display = '';
+        bestEl.innerHTML = 'فاضل <b>' + left + '</b> جنيه وتفتح ' + nextCh.name;
+      } else { bestEl.style.display = 'none'; }
+    } else {
+      bestEl.style.display = '';
+      bestEl.innerHTML = 'أحسن جيم: <b>' + (d.bestMeters || 0) + '</b> متر · <b>' + (d.best || 0) + '</b> جنيه';
+    }
+    const art = $('over-art');
+    if (art) {
+      const cw = Math.round(W * Math.min(DPR, 2));
+      art.width = cw; art.height = Math.round(cw * (200 / 300));
+      drawCatchArt(art);
+    }
+    const nudge = $('over-nudge');
+    const c = affordableChar();
+    if (c) { nudge.classList.remove('hidden'); nudge.textContent = 'بقى معاك فلوس تفتح ' + c.name; }
+    else nudge.classList.add('hidden');
+    const nameRow = $('name-row');
+    if (nameRow) {
+      if (!Save.data.name && (Save.data.runs || 0) >= 1) nameRow.classList.remove('hidden');
+      else nameRow.classList.add('hidden');
+    }
+    updateWallet();
   }
 
+  /* ---- the four buttons -------------------------------------------------- */
+  function bindPad() {
+    const acts = { 'btn-left': () => moveLane(-1), 'btn-right': () => moveLane(1), 'btn-jump': () => doJump(), 'btn-slide': () => doSlide() };
+    Object.keys(acts).forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      const fire = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (G.mode !== 'run' || G.paused) return;
+        acts[id]();
+      };
+      el.addEventListener('touchstart', fire, { passive: false });
+      el.addEventListener('mousedown', fire);
+      /* a held finger should not fire twice */
+      el.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
+    });
+    const pauseBtn = $('btn-pause');
+    if (pauseBtn) {
+      const onPause = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (G.mode !== 'run') return;
+        if (G.paused) { G.paused = false; showHint('', 0); }
+        else { G.paused = true; showHint('واقف — دوس تكمل', 99); }
+      };
+      pauseBtn.addEventListener('touchstart', onPause, { passive: false });
+      pauseBtn.addEventListener('mousedown', onPause);
+    }
+    /* tapping the street while paused resumes, and never jumps him */
+    const app = $('app');
+    const onStreet = (e) => {
+      if (G.paused) { e.preventDefault(); G.paused = false; showHint('', 0); }
+    };
+    app.addEventListener('touchstart', onStreet, { passive: false });
+    app.addEventListener('mousedown', onStreet);
+  }
+
+  function bindScreens() {
+    const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', (e) => { e.preventDefault(); fn(); }); };
+    on('btn-play', () => { Sound.resume && Sound.resume(); startRun(); hideHud(); showHud(); showScreen(null); });
+    on('btn-chars', showChars);
+    on('btn-chars-back', showStart);
+    on('btn-chars2', showChars);
+    on('btn-home', showStart);
+    on('btn-again', () => { startRun(); hideHud(); showHud(); showScreen(null); });
+    on('btn-unlock-ok', showChars);
+    on('btn-sound', () => {
+      Save.data.sound = !Save.data.sound; Save.save();
+      if (Save.data.sound) { Sound.setOn && Sound.setOn(true); Sound.startMusic(); }
+      else { Sound.setOn && Sound.setOn(false); }
+      const b = $('btn-sound'); if (b) b.textContent = Save.data.sound ? '🔊' : '🔇';
+    });
+    const b = $('btn-sound'); if (b) b.textContent = Save.data.sound ? '🔊' : '🔇';
+    const ok = $('btn-name-ok'), inp = $('name-input');
+    if (ok && inp) {
+      const commit = () => {
+        const v = (inp.value || '').trim().replace(/\s+/g, ' ').slice(0, 14);
+        if (!v) { inp.focus(); return; }
+        Save.data.name = v; Save.save();
+        const row = $('name-row'); if (row) row.classList.add('hidden');
+        inp.blur();
+      };
+      ok.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); commit(); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
+    }
+  }
+
+  /* ---- the loop ---------------------------------------------------------- */
+  let lastTs = 0, acc = 0;
   function frame(ts) {
     if (!lastTs) lastTs = ts;
     let raw = (ts - lastTs) / 1000;
@@ -2444,28 +2073,26 @@
     if (!isFinite(raw) || raw < 0) raw = 0.016;
     raw = Math.min(raw, 0.1);
 
-    /* hit stop: the world holds its breath for a few frames on impact */
     let simScale = 1;
     if (G.hitStop > 0) { G.hitStop -= raw; simScale = 0; }
     else if (G.mode === 'catch') simScale = G.slowMo;
 
     acc += raw * simScale;
-    let steps = 0;
-    if (G.paused) { acc = 0; }
+    if (G.paused) acc = 0;
     else {
+      let steps = 0;
       while (acc >= T.step && steps < 10) { stepSim(T.step); acc -= T.step; steps++; }
       if (steps >= 10) acc = 0;
     }
 
-    /* real-time housekeeping */
-    if (G.flash > 0) G.flash = Math.max(0, G.flash - raw * 2.2);
     tickHint(raw);
-    if (G.mode === 'run' || G.mode === 'intro') { Sky.update(raw, G.speed); Sound.ambTick(raw); }
-    else Sky.update(raw, 40);
-
+    if (G.mode === 'run' || G.mode === 'intro') Sound.ambTick && Sound.ambTick(raw);
+    updateHud();
     render();
 
-    /* auto quality: only while running */
+    if (G.mode === 'over' && !G.shownOver) { G.shownOver = true; showGameOver(); }
+    if (G.mode !== 'over') G.shownOver = false;
+
     if (G.mode === 'run' && raw < 0.25) {
       perfAcc += raw; perfN++;
       if (perfN >= 50) {
@@ -2480,77 +2107,34 @@
     requestAnimationFrame(frame);
   }
 
-  /* =================================================================== wiring */
-  function wireButtons() {
-    $('btn-play').addEventListener('click', () => { Sound.resume(); Sound.sfxTap(); startRun(); });
-    $('btn-again').addEventListener('click', () => { Sound.resume(); Sound.sfxTap(); startRun(); });
-    $('btn-home').addEventListener('click', () => { Sound.sfxTap(); showStart(); });
-    $('btn-chars').addEventListener('click', () => { Sound.sfxTap(); showChars(); });
-    $('btn-chars2').addEventListener('click', () => { Sound.sfxTap(); showChars(); });
-    $('btn-chars-back').addEventListener('click', () => {
-      Sound.sfxTap();
-      if (G.mode === 'over') showGameOver(); else showStart();
-    });
-    $('btn-unlock-ok').addEventListener('click', () => { Sound.sfxTap(); showChars(); });
-    $('btn-sound').addEventListener('click', () => {
-      const on = !Save.data.sound;
-      Sound.setOn(on);
-      $('btn-sound').textContent = on ? '🔊' : '🔇';
-      if (on) Sound.sfxTap();
-    });
-  }
-
-  function boot() {
+  function init() {
     Save.load();
-    Sound.on = Save.data.sound !== false;
     resize();
-    Sky.init();
-    bindInput();
-    wireName();
-    wireButtons();
-    showStart();
-    window.addEventListener('resize', () => resize());
-    window.addEventListener('orientationchange', () => setTimeout(resize, 220));
+    bindPad();
+    bindScreens();
+    window.addEventListener('resize', () => { resize(); });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        if (G.mode === 'run') { G.paused = true; showHint('دوس تكمل', 3.0); }
-        Sound.stopMusic();
-      } else if (G.mode === 'run' && !G.paused) Sound.startMusic();
+      if (document.hidden) { if (G.mode === 'run') { G.paused = true; showHint('دوس تكمل', 3.0); } }
+      else if (G.mode === 'run' && !G.paused) Sound.startMusic();
     });
+    showStart();
     requestAnimationFrame(frame);
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => { /* offline shell unavailable */ });
+        navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
       });
     }
+    window.__RUN = {
+      version: '3.0.0',
+      state: () => ({
+        mode: G.mode, t: +G.time.toFixed(2), meters: +G.meters.toFixed(1), coins: G.coins,
+        gap: +G.gap.toFixed(3), speed: Math.round(G.speed), paused: G.paused,
+        player: { lane: G.player.lane, x: Math.round(G.player.x), y: +G.player.y.toFixed(1), pose: G.player.pose, phase: +G.player.phase.toFixed(2), slideT: +G.player.slideT.toFixed(2) },
+        ents: G.ents.filter((o) => o.z > -200 && o.z < 3000).map((o) => ({ type: o.type, x: Math.round(o.x), z: Math.round(o.z), y: o.y || 0 })).slice(0, 40)
+      })
+    };
   }
 
-  /* --------------------------------------------------------- read-only debug */
-  window.__RUN = {
-    version: '2.2.1',   /* keep in step with sw.js VERSION */
-    state() {
-      const p = G.player;
-      return {
-        mode: G.mode, t: +G.time.toFixed(2), speed: +G.speed.toFixed(1),
-        gap: +G.gap.toFixed(3), coins: G.coins, meters: +G.meters.toFixed(1),
-        scroll: Math.round(G.scroll), introT: +G.introT.toFixed(2),
-        paused: G.paused,
-        player: {
-          x: T.runnerX, feetY: +(GROUND - p.y).toFixed(1), y: +p.y.toFixed(1),
-          grounded: p.grounded, sliding: p.sliding > 0, state: p.state,
-          crouching: p.crouchT > 0, duck: p.duck > 0, invuln: p.invuln > 0, sx: +p.sx.toFixed(2), sy: +p.sy.toFixed(2)
-        },
-        ground: GROUND, w: W, h: H,
-        obstacles: G.obstacles.map((o) => ({ id: o.id, type: o.type, x: +o.x.toFixed(1), w: o.w, top: o.top, low: o.low, hit: o.hit })),
-        pickups: G.pickups.map((k) => ({ type: k.type, x: +k.x.toFixed(1), y: +k.y.toFixed(1) })),
-        chasers: G.chasers.map((c) => ({ kind: c.kind, mood: c.mood })),
-        hitLog: (G.hitLog || []).slice(-12),
-        audio: { on: Sound.on, playing: Sound.playing, bpm: +Sound.bpm.toFixed(1), state: Sound.ctx ? Sound.ctx.state : 'none' },
-        save: { coins: Save.data.coins, unlocked: Save.data.unlocked.slice(), selected: Save.data.selected, best: Save.data.best }
-      };
-    }
-  };
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();

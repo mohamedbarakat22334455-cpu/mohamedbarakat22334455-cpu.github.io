@@ -39,6 +39,17 @@
   </div>
 
   <!-- ================= START ================= -->
+  <div id="pad" class="pad hidden">
+    <div class="pad-side">
+      <button id="btn-left" class="pad-btn" aria-label="شمال">◀</button>
+      <button id="btn-right" class="pad-btn" aria-label="يمين">▶</button>
+    </div>
+    <div class="pad-side">
+      <button id="btn-slide" class="pad-btn" aria-label="تزحلق">▼</button>
+      <button id="btn-jump" class="pad-btn" aria-label="نطة">▲</button>
+    </div>
+  </div>
+
   <div id="screen-start" class="screen screen-center">
     <div class="logo">
       <div class="logo-line1">اجري يا</div>
@@ -47,8 +58,9 @@
     <p class="tagline">رحت تجيب العيش… والأذان قرب.<br>والشارع كله وراك.</p>
 
     <div class="how">
-      <div class="how-row"><span class="how-key">دوس</span><span>تنط</span></div>
-      <div class="how-row"><span class="how-key">دوس مرتين</span><span>تتزحلق تحت الغسيل</span></div>
+      <div class="how-row"><span class="how-key">◀ ▶</span><span>تغير الحارة</span></div>
+      <div class="how-row"><span class="how-key">▲</span><span>تنط على الحفرة</span></div>
+      <div class="how-row"><span class="how-key">▼</span><span>تتزحلق تحت العلامة</span></div>
     </div>
 
     <button id="btn-play" class="btn btn-primary">يلا اجري</button>
@@ -62,7 +74,7 @@
   <!-- ================= GAME OVER ================= -->
   <div id="screen-over" class="screen screen-center hidden">
     <canvas id="over-art" class="over-art" width="300" height="200"></canvas>
-    <div class="over-title">مسكوك!</div>
+    <div class="over-title">مسكوك<span class="bang">!</span></div>
     <div class="over-line" id="over-line">هات العيش يا واد!</div>
 
     <div class="over-hero"><span id="over-meters">0</span><span class="hero-unit">متر</span></div>
