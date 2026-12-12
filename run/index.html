@@ -14,6 +14,37 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="style.css">
+<script>
+/* When a newer worker takes over, land the player on the new build once.
+   Guarded on purpose: a reload loop is worse than one stale session. */
+(function () {
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    var hadController = !!navigator.serviceWorker.controller;
+    var KEY = 'run-sw-reloaded';
+    function showing(id) {
+      var el = document.getElementById(id);
+      return !!el && !el.classList.contains('hidden');
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      try {
+        if (!hadController) return;                       /* first install: nothing to replace */
+        if (sessionStorage.getItem(KEY) === '1') return;  /* one automatic reload per session */
+        if (!document.getElementById('screen-start') || !document.getElementById('screen-over')) return;
+        if (!showing('screen-start') && !showing('screen-over')) return; /* mid-run: leave it alone */
+        sessionStorage.setItem(KEY, '1');
+        location.reload();
+      } catch (e) { /* do nothing */ }
+    });
+    /* Force one update check on load: the browser throttles its own checks, so
+       a visitor who installed a worker earlier today can otherwise stay on the
+       old build until tomorrow. This is one revalidated request for sw.js. */
+    navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (reg) reg.update().catch(function () {});
+    }).catch(function () {});
+  } catch (e) { /* do nothing */ }
+})();
+</script>
 </head>
 <body>
 <div id="app">
