@@ -1,5 +1,5 @@
 /* طريق العرب — رحلة العمر: عامل الخدمة للأوفلاين */
-const CACHE = 'arab-road-trip-v3.9.1';
+const CACHE = 'arab-road-trip-v3.10.0';
 const ASSETS = [
   './',
   './index.html',
@@ -18,9 +18,8 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  /* cache: 'reload' bypasses the browser's HTTP cache. The host serves these
-     files with max-age=600, so without it a new worker can re-cache an asset
-     the HTTP cache still holds from an older build. */
+  /* cache: 'reload' bypasses the browser's HTTP cache, so a new worker can
+     never re-cache an asset the HTTP cache still holds from an older build. */
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 

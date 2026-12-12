@@ -868,7 +868,8 @@ window.AD = window.AD || {};
       return;
     }
     var bd = e.target.closest('[data-board]');
-    if (bd) { boardTab = bd.dataset.board; buildBoard(); return; }
+    /* اللاعبون لسه مش متوصلة: التاب ظاهر بـ"قريبًا" ومش بيعمل حاجة */
+    if (bd) { if (bd.dataset.soon) return; boardTab = bd.dataset.board; buildBoard(); return; }
     var q = e.target.closest('.q-btn');
     if (q) { Game.setQuality(q.getAttribute('data-q')); toast(q.textContent + ': ' + (q.getAttribute('data-q') === 'fast' ? 'أخف' : 'أوضح')); return; }
   });

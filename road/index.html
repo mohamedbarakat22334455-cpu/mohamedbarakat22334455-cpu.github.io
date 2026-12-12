@@ -105,9 +105,14 @@
     <section class="screen" id="scr-levels">
       <div class="sheet-head">
         <h2>المحطات</h2>
-        <div class="wallet">★ <b id="levels-stars">0</b></div>
+        <div class="head-end">
+          <div class="wallet">★ <b id="levels-stars">0</b></div>
+          <button class="head-close" data-act="back" aria-label="رجوع">✕</button>
+        </div>
       </div>
-      <div id="route-list" class="route-list"></div>
+      <div class="sheet-body">
+        <div id="route-list" class="route-list"></div>
+      </div>
       <div class="sheet-foot"><button class="btn ghost" data-act="back">رجوع</button></div>
     </section>
 
@@ -115,14 +120,19 @@
     <section class="screen" id="scr-garage">
       <div class="sheet-head">
         <h2>العربيات</h2>
-        <div class="wallet">فلوس <b id="garage-wallet">0</b></div>
+        <div class="head-end">
+          <div class="wallet">فلوس <b id="garage-wallet">0</b></div>
+          <button class="head-close" data-act="back" aria-label="رجوع">✕</button>
+        </div>
       </div>
-      <div class="tabs">
-        <button class="tab active" data-tab="cars">المعرض</button>
-        <button class="tab" data-tab="ups">الترقيات</button>
+      <div class="sheet-body">
+        <div class="tabs">
+          <button class="tab active" data-tab="cars">المعرض</button>
+          <button class="tab" data-tab="ups">الترقيات</button>
+        </div>
+        <div id="car-list" class="car-list"></div>
+        <div id="up-list" class="up-list hidden"></div>
       </div>
-      <div id="car-list" class="car-list"></div>
-      <div id="up-list" class="up-list hidden"></div>
       <div class="sheet-foot"><button class="btn ghost" data-act="back">رجوع</button></div>
     </section>
 
@@ -130,13 +140,18 @@
     <section class="screen" id="scr-scores">
       <div class="sheet-head">
         <h2>النتائج</h2>
-        <div class="wallet">أفضل <b id="scores-best">0</b></div>
+        <div class="head-end">
+          <div class="wallet">أفضل <b id="scores-best">0</b></div>
+          <button class="head-close" data-act="back" aria-label="رجوع">✕</button>
+        </div>
       </div>
-      <div class="tabs">
-        <button class="tab active" data-board="local">على الجهاز</button>
-        <button class="tab" data-board="global">اللاعبون</button>
+      <div class="sheet-body">
+        <div class="tabs">
+          <button class="tab active" data-board="local">على الجهاز</button>
+          <button class="tab soon" data-board="global" data-soon="1" aria-disabled="true">اللاعبون<span class="soon-tag">قريبًا</span></button>
+        </div>
+        <div id="board-list" class="board-list"></div>
       </div>
-      <div id="board-list" class="board-list"></div>
       <div class="sheet-foot"><button class="btn ghost" data-act="back">رجوع</button></div>
     </section>
 
