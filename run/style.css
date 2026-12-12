@@ -96,26 +96,6 @@ html,body{
   line-height:1;
 }
 
-.pad{
-  direction:ltr;
-  position:absolute; left:0; right:0; bottom:calc(16px + var(--safe-bot));
-  display:flex; justify-content:space-between; align-items:flex-end;
-  padding:0 18px; pointer-events:none; z-index:7;
-}
-.pad.hidden{ display:none; }
-.pad-side{ display:flex; gap:14px; }
-.pad-btn{
-  pointer-events:auto; width:72px; height:72px; border-radius:50%;
-  border:2px solid rgba(255,240,214,.34);
-  background:radial-gradient(circle at 50% 36%, #463A30 0%, #2F2721 72%);
-  color:#FFF3DC; font-size:24px; line-height:1;
-  display:flex; align-items:center; justify-content:center;
-  -webkit-tap-highlight-color:transparent; padding:0;
-  box-shadow:0 4px 14px rgba(0,0,0,.28);
-}
-.pad-btn:active{ background:#F5C542; border-color:rgba(255,240,214,.7); }
-.pad.danger .pad-btn{ background:radial-gradient(circle at 50% 36%, #2A1D15 0%, #1A1109 72%); border-color:rgba(255,240,214,.55); }
-.pad.danger .pad-btn:active{ background:#F5C542; }
 .pause-btn{
   position:absolute; top:calc(8px + var(--safe-top)); left:50%; transform:translateX(-50%);
   width:34px; height:34px; border-radius:50%; padding:0;
@@ -188,6 +168,15 @@ html,body{
   background:#F5C542; border-radius:9px;
   padding:3px 9px; font-size:13px; flex:0 0 auto;
 }
+/* a swipe, not a key: dashed chip with the direction drawn in it */
+.how-key.swipe{
+  display:flex; align-items:center; gap:3px; min-width:46px; justify-content:center;
+  background:rgba(245,197,66,.16);
+  border:1.5px dashed rgba(245,197,66,.72);
+  color:#FFD98A; padding:4px 8px;
+}
+.how-key.swipe b{ font-size:17px; line-height:1; font-weight:800; }
+.how-key.swipe b:first-child:not(:last-child){ opacity:.45; }
 
 .btn{
   font-family:inherit; font-size:20px; font-weight:700;

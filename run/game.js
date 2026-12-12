@@ -1703,7 +1703,7 @@
     if (pp && G.mode !== 'over') {
       const hurt = G.player.hurtT > 0 ? (Math.sin(G.player.hurtT * 60) > 0 ? 0.6 : 1) : 1;
       g.globalAlpha = hurt;
-      drawRunnerBack(pp.x, pp.y, pp.s * 2.5, currentChar(), {
+      drawRunnerBack(pp.x, pp.y, pp.s * 1.15, currentChar(), {
         pose: G.player.pose, phase: G.player.phase, tilt: G.player.tilt
       });
       g.globalAlpha = 1;
@@ -1713,13 +1713,13 @@
        which keeps him behind the camera and still makes him the threat */
     const danger = clamp((0.45 - G.gap) / 0.45, 0, 1);
     if (danger > 0.01 && pp) {
-      /* he comes up the middle, in the gap between the two thumb clusters,
-         so the pads stay clear on both sides */
+      /* he comes up the middle, leaning to the far side of the lane
+         so he never sits exactly on top of him */
       const cx = W / 2 + (G.player.lane === 0 ? (G.player.x >= 0 ? -34 : 34) : (G.player.lane > 0 ? -52 : 52));
       const feetY = H + 40 - 30 * danger;
       g.save();
       g.globalAlpha = 0.5 + 0.5 * danger;
-      drawChaser(0, cx, feetY, 1.95 + danger * 0.75, G.player.phase * 0.85, G.time, 1, danger > 0.62 ? 'lunge' : 'run');
+      drawChaser(0, cx, feetY, 1.05 + danger * 0.45, G.player.phase * 0.85, G.time, 1, danger > 0.62 ? 'lunge' : 'run');
       g.restore();
       const gr = g.createLinearGradient(0, H - 150, 0, H);
       gr.addColorStop(0, 'rgba(40,16,10,0)');
@@ -1751,13 +1751,6 @@
 
     g.restore();
 
-    /* while the uncle is crowding him the pads go solid, so the threat can
-       never blur the buttons that get him out of it */
-    const pad = document.getElementById('pad');
-    if (pad) {
-      if (danger > 0.12) pad.classList.add('danger'); else pad.classList.remove('danger');
-    }
-
     /* hit flash */
     if (G.flash > 0.01) {
       g.fillStyle = 'rgba(190,40,28,' + (G.flash * 0.55).toFixed(3) + ')';
@@ -1778,11 +1771,9 @@
   }
   function hideHud() {
     const h = $('hud'); if (h) h.classList.add('hidden');
-    const p = $('pad'); if (p) p.classList.add('hidden');
   }
   function showHud() {
     const h = $('hud'); if (h) h.classList.remove('hidden');
-    const p = $('pad'); if (p) p.classList.remove('hidden');
   }
 
   function updateWallet() { const w = $('wallet-coins'); if (w) w.textContent = Save.data.coins; }
@@ -1997,36 +1988,82 @@
     updateWallet();
   }
 
-  /* ---- the four buttons -------------------------------------------------- */
-  function bindPad() {
-    const acts = { 'btn-left': () => moveLane(-1), 'btn-right': () => moveLane(1), 'btn-jump': () => doJump(), 'btn-slide': () => doSlide() };
-    Object.keys(acts).forEach((id) => {
-      const el = $(id);
-      if (!el) return;
-      const fire = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (G.mode !== 'run' || G.paused) return;
-        acts[id]();
-      };
-      el.addEventListener('touchstart', fire, { passive: false });
-      el.addEventListener('mousedown', fire);
-      /* a held finger should not fire twice */
-      el.addEventListener('touchend', (e) => e.preventDefault(), { passive: false });
-    });
+  /* ---- the only control: swipes ------------------------------------------ */
+  /* travel in px that fires an action: 16 during the drag so a real swipe
+     answers at once, 10 on release so a short flick still counts */
+  const SW = { MOVE: 16, END: 10 };
+  function bindSwipe() {
+    const app = $('app');
+    const st = { on: false, fired: false, x: 0, y: 0, id: null };
+    const live = () => G.mode === 'run' && !G.paused;
+    /* a gesture that starts on a button or a screen is theirs, not the street's */
+    const taken = (t) => !!(t && t.closest && t.closest('button, input, .screen, #btn-pause'));
+
+    const fire = (dx, dy) => {
+      if (!live()) return;
+      st.fired = true;                       /* one action per gesture, ever */
+      if (Math.abs(dx) >= Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
+      else if (dy < 0) doJump();
+      else doSlide();
+    };
+    const start = (x, y, target, id) => {
+      st.on = false;
+      if (taken(target) || !live()) return;
+      st.on = true; st.fired = false; st.x = x; st.y = y; st.id = id;
+    };
+    const move = (x, y) => {
+      if (!st.on || st.fired) return;
+      const dx = x - st.x, dy = y - st.y;
+      if (Math.abs(dx) < SW.MOVE && Math.abs(dy) < SW.MOVE) return;
+      fire(dx, dy);
+    };
+    const end = (x, y) => {
+      if (!st.on) return;
+      if (!st.fired) {
+        const dx = x - st.x, dy = y - st.y;
+        if (Math.abs(dx) >= SW.END || Math.abs(dy) >= SW.END) fire(dx, dy);
+      }
+      st.on = false; st.fired = false;
+    };
+
+    app.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      e.preventDefault();
+      start(t.clientX, t.clientY, e.target, t.identifier);
+    }, { passive: false });
+    app.addEventListener('touchmove', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      e.preventDefault();
+      if (st.id !== null && t.identifier !== st.id) return;
+      move(t.clientX, t.clientY);
+    }, { passive: false });
+    const tEnd = (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      if (st.id !== null && t.identifier !== st.id) return;
+      end(t.clientX, t.clientY);
+    };
+    app.addEventListener('touchend', tEnd, { passive: false });
+    app.addEventListener('touchcancel', tEnd, { passive: false });
+    /* mouse, for a desktop browser */
+    app.addEventListener('mousedown', (e) => start(e.clientX, e.clientY, e.target, 'm'));
+    app.addEventListener('mousemove', (e) => { if (st.on) move(e.clientX, e.clientY); });
+    window.addEventListener('mouseup', (e) => { if (st.on) end(e.clientX, e.clientY); });
+
     const pauseBtn = $('btn-pause');
     if (pauseBtn) {
       const onPause = (e) => {
         e.preventDefault(); e.stopPropagation();
         if (G.mode !== 'run') return;
         if (G.paused) { G.paused = false; showHint('', 0); }
-        else { G.paused = true; showHint('واقف — دوس تكمل', 99); }
+        else { G.paused = true; showHint('واقف — دوس في أي حتة تكمل', 99); }
       };
       pauseBtn.addEventListener('touchstart', onPause, { passive: false });
       pauseBtn.addEventListener('mousedown', onPause);
     }
     /* tapping the street while paused resumes, and never jumps him */
-    const app = $('app');
     const onStreet = (e) => {
       if (G.paused) { e.preventDefault(); G.paused = false; showHint('', 0); }
     };
@@ -2110,7 +2147,7 @@
   function init() {
     Save.load();
     resize();
-    bindPad();
+    bindSwipe();
     bindScreens();
     window.addEventListener('resize', () => { resize(); });
     document.addEventListener('visibilitychange', () => {
