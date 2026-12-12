@@ -6,7 +6,7 @@
   "dir": "rtl",
   "start_url": "./index.html",
   "scope": "./",
-  "id": "/drivinggame/",
+  "id": "/game/",
   "display": "standalone",
   "display_override": ["standalone", "fullscreen", "browser"],
   "orientation": "portrait",
