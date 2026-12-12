@@ -1,5 +1,5 @@
 /* طريق العرب — offline service worker */
-const CACHE = 'arab-drive-v2.1.1';
+const CACHE = 'arab-drive-v2.1.2';
 const ASSETS = [
   './',
   './index.html',
@@ -23,7 +23,9 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(
+        keys.filter((k) => k.indexOf('arab-drive-') === 0 && k !== CACHE).map((k) => caches.delete(k))
+      ))
       .then(() => self.clients.claim())
   );
 });

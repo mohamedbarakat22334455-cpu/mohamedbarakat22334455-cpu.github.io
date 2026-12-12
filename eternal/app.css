@@ -1,0 +1,12 @@
+html, body {
+  margin: 0; padding: 0; height: 100%; width: 100%;
+  background: #07060a; color: #f7e6c4;
+  overflow: hidden; overscroll-behavior: none;
+  touch-action: none; -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  font-family: "Noto Kufi Arabic", "Noto Naskh Arabic", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+#game {
+  display: block; width: 100vw; height: 100vh; height: 100dvh;
+  touch-action: none; outline: none; background: #07060a;
+}
