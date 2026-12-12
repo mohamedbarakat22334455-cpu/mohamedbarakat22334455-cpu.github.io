@@ -2029,12 +2029,15 @@
     app.addEventListener('touchstart', (e) => {
       const t = e.changedTouches && e.changedTouches[0];
       if (!t) return;
-      e.preventDefault();
+      /* A gesture that starts on a button or a screen is theirs. Cancelling the
+         touch there would swallow the click those buttons rely on. */
+      if (!taken(e.target)) e.preventDefault();
       start(t.clientX, t.clientY, e.target, t.identifier);
     }, { passive: false });
     app.addEventListener('touchmove', (e) => {
       const t = e.changedTouches && e.changedTouches[0];
       if (!t) return;
+      if (!st.on) return;
       e.preventDefault();
       if (st.id !== null && t.identifier !== st.id) return;
       move(t.clientX, t.clientY);
