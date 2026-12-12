@@ -1764,7 +1764,7 @@
 
   const $ = (id) => document.getElementById(id);
   function showScreen(id) {
-    ['screen-start', 'screen-over', 'screen-chars', 'screen-unlock'].forEach((s) => {
+    ['screen-start', 'screen-over', 'screen-chars', 'screen-unlock', 'screen-pause'].forEach((s) => {
       const el = $(s); if (el) el.classList.add('hidden');
     });
     if (id) { const el = $(id); if (el) el.classList.remove('hidden'); }
@@ -1780,8 +1780,28 @@
 
   function updateHud() {
     const m = $('hud-meters'); if (m) m.textContent = Math.round(G.meters);
+    const hb = $('hud-best');
+    if (hb) hb.textContent = (Save.data.bestMeters || 0) > 0 ? '\u0623\u062d\u0633\u0646 ' + Save.data.bestMeters + ' \u0645' : '';
     const c = $('hud-coins'); if (c) c.textContent = G.coins;
     const b = $('breath-fill'); if (b) b.style.width = (clamp(G.gap, 0, 1) * 100).toFixed(1) + '%';
+  }
+
+  function pauseRun() {
+    if (G.mode !== 'run' || G.paused) return;
+    G.paused = true;
+    showHint('', 0);
+    const b = $('btn-sound2'); if (b) b.textContent = Save.data.sound ? '\u{1F50A}' : '\u{1F507}';
+    showScreen('screen-pause');
+  }
+  function resumeRun() {
+    if (!G.paused) return;
+    G.paused = false;
+    showScreen(null);
+    Sound.resume && Sound.resume();
+  }
+  function quitToMenu() {
+    G.paused = false;
+    showStart();
   }
 
   function showHint(text, secs) {
@@ -1918,6 +1938,21 @@
     'العم حمدي مسكك من قفاك',
     'العيش برد وهو لسه في إيدك'
   ];
+
+  let autoPausedByOrientation = false;
+  function syncOrientation() {
+    const land = window.innerWidth > window.innerHeight;
+    document.body.classList.toggle('landscape', land);
+    if (land) {
+      if (G.mode === 'run' && !G.paused) { G.paused = true; autoPausedByOrientation = true; }
+    } else if (autoPausedByOrientation) {
+      autoPausedByOrientation = false;
+      if (G.mode === 'run') G.paused = false;
+    }
+  }
+
+  window.addEventListener('resize', syncOrientation);
+  window.addEventListener('orientationchange', syncOrientation);
 
   function showStart() {
     G.mode = 'start';
@@ -2060,15 +2095,15 @@
       const onPause = (e) => {
         e.preventDefault(); e.stopPropagation();
         if (G.mode !== 'run') return;
-        if (G.paused) { G.paused = false; showHint('', 0); }
-        else { G.paused = true; showHint('واقف — دوس في أي حتة تكمل', 99); }
+        if (G.paused) resumeRun(); else pauseRun();
       };
       pauseBtn.addEventListener('touchstart', onPause, { passive: false });
       pauseBtn.addEventListener('mousedown', onPause);
     }
     /* tapping the street while paused resumes, and never jumps him */
     const onStreet = (e) => {
-      if (G.paused) { e.preventDefault(); G.paused = false; showHint('', 0); }
+      const card = $('screen-pause');
+      if (G.paused && card && card.classList.contains('hidden')) { e.preventDefault(); G.paused = false; showHint('', 0); }
     };
     app.addEventListener('touchstart', onStreet, { passive: false });
     app.addEventListener('mousedown', onStreet);
@@ -2082,6 +2117,14 @@
     on('btn-chars2', showChars);
     on('btn-home', showStart);
     on('btn-again', () => { startRun(); hideHud(); showHud(); showScreen(null); });
+    on('btn-resume', resumeRun);
+    on('btn-restart', () => { G.paused = false; showScreen(null); startRun(); hideHud(); showHud(); });
+    on('btn-quit', quitToMenu);
+    on('btn-sound2', () => {
+      Sound.setOn(!Save.data.sound);
+      const a = $('btn-sound2'); if (a) a.textContent = Save.data.sound ? '\u{1F50A}' : '\u{1F507}';
+      const b = $('btn-sound'); if (b) b.textContent = Save.data.sound ? '\u{1F50A}' : '\u{1F507}';
+    });
     on('btn-unlock-ok', showChars);
     on('btn-sound', () => {
       Save.data.sound = !Save.data.sound; Save.save();
@@ -2175,6 +2218,6 @@
     };
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { init(); syncOrientation(); });
+  else { init(); syncOrientation(); }
 })();

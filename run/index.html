@@ -59,6 +59,7 @@
       </div>
       <div class="pill" id="pill-meters">
         <span id="hud-meters">0</span><span class="unit">م</span>
+        <span class="hud-best" id="hud-best"></span>
       </div>
     </div>
     <div class="breath">
@@ -92,6 +93,16 @@
   </div>
 
   <!-- ================= GAME OVER ================= -->
+  <div id="screen-pause" class="screen screen-center hidden">
+    <div class="pause-card">
+      <div class="pause-title">واقف</div>
+      <button id="btn-resume" class="btn btn-primary">كمّل</button>
+      <button id="btn-restart" class="btn btn-ghost">ابدأ من الأول</button>
+      <button id="btn-quit" class="btn btn-ghost">القايمة</button>
+      <button id="btn-sound2" class="btn btn-icon" aria-label="الصوت">🔊</button>
+    </div>
+  </div>
+
   <div id="screen-over" class="screen screen-center hidden">
     <canvas id="over-art" class="over-art" width="300" height="200"></canvas>
     <div class="over-title">مسكوك<span class="bang">!</span></div>
@@ -136,5 +147,12 @@
 </div>
 
 <script src="game.js"></script>
+<div id="rotate" aria-hidden="true">
+  <div class="rotate-inner">
+    <div class="rotate-icon">▭</div>
+    <div class="rotate-line">لف الموبايل عمودي</div>
+    <div class="rotate-sub">اللعبة بتشتغل في الوضع الطولي</div>
+  </div>
+</div>
 </body>
 </html>
