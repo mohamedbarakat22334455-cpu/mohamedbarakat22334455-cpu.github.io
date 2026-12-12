@@ -8,7 +8,7 @@
  meter: ['#4d8fd0', '#dff2ff'], drain: 3.7, speed: 176, worldMul: 2.5,
  gateY: 150,
  question: 'أين تذهب الآن؟',
- optA: { label: 'تُغلِق الصدع', color: '#96d2ff' },
+ optA: { label: 'تغلق الصدع', color: '#96d2ff' },
  optB: { label: 'تعود إلى القرية', color: '#ffbe6e' },
  hint: 'اسحب إصبعك للحركة',
  tapHint: 'اضغط لتُشعل الروح',

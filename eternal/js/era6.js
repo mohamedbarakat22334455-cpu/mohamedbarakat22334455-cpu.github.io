@@ -8,7 +8,7 @@
  meter: ['#e0761f', '#ffd9a0'], drain: 3.6, speed: 176, worldMul: 2.55, minX: 66, maxX: 324,
  gateY: 150,
  question: 'والآلة؟',
- optA: { label: 'تُطعِم الآلة', color: '#ffaa50' },
+ optA: { label: 'تطعم الآلة', color: '#ffaa50' },
  optB: { label: 'تكسر الآلة', color: '#beebff' },
  hint: 'اسحب إصبعك للحركة',
  tapHint: 'اضغط لتوقف الزمن',

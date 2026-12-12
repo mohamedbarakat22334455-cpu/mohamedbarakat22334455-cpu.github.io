@@ -9,7 +9,7 @@
  gateY: 140,
  question: 'ماذا تُنقِذ من الطوفان؟',
  optA: { label: 'تأخذ لوحك وحدك', color: '#ffc86e' },
- optB: { label: 'تُنقِذ أرشيف المدينة', color: '#78c8ff' },
+ optB: { label: 'تنقذ أرشيف المدينة', color: '#78c8ff' },
  hint: 'اسحب إصبعك للحركة',
  tapHint: 'اضغط لتكتب كلمةً تُحطِّم',
  tapIcon: true, tapCd: 2.2,

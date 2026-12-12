@@ -9,7 +9,7 @@
  gateY: 150,
  question: 'والضوء؟',
  optA: { label: 'تأخذ الضوء لنفسك', color: '#ffc86e' },
- optB: { label: 'تُنير للسفينة الغارقة', color: '#b4ebff' },
+ optB: { label: 'تنير للسفينة الغارقة', color: '#b4ebff' },
  hint: 'اسحب إصبعك للحركة',
  tapHint: 'اضغط لتُطلق النار',
  tapIcon: true, tapCd: 1.1,

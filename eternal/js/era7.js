@@ -9,7 +9,7 @@
  gateY: 150,
  question: 'وأنت؟',
  optA: { label: 'تصير البوابة', color: '#48e8ff' },
- optB: { label: 'تُغلِقها إلى الأبد', color: '#ff8cbe' },
+ optB: { label: 'تغلقها إلى الأبد', color: '#ff8cbe' },
  hint: 'اسحب إصبعك للحركة',
  tapHint: 'اضغط لتنتقل',
  tapIcon: true, tapCd: 1.5,

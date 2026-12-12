@@ -404,7 +404,7 @@
         var a2 = Math.min(1, Math.min((s.t - 0.6) / 0.8, (6.4 - s.t) / 1.2));
         if (a2 > 0) A.text(cfg.hint, E.W / 2, H - 74, 13, '#fff0d6', 400, 'center', a2 * 0.7);
       }
-      if (s.t > 5.2 && s.t < 9.6 && cfg.tapHint && cfg.tapIcon) {
+      if (s.t > 5.2 && s.t < 9.6 && cfg.tapHint && cfg.tapIcon && !s.arrived) {
         var a3 = Math.min(1, Math.min((s.t - 5.2) / 0.8, (9.6 - s.t) / 1.2));
         if (a3 > 0) A.text(cfg.tapHint, E.W / 2, H - 132, 11, '#fff0d6', 400, 'center', a3 * 0.6);
       }
@@ -472,7 +472,11 @@
             ctx.restore();
             if (s.arrT > 2.2) {
               var oa = E.clamp((s.arrT - 2.2) / 0.8, 0, 1) * (0.55 + 0.25 * pulse);
-              A.text(o.lab, o.x, o.y + o.r + 18, 13, o.col, 500, 'center', oa);
+              /* a plate behind the words, so they never sit on busy stone */
+              var lw = o.lab.length * 7.6 + 20;
+              ctx.fillStyle = 'rgba(6,5,8,' + (0.62 * oa) + ')';
+              A.rrect(o.x - lw / 2, o.y + o.r + 5, lw, 23, 11); ctx.fill();
+              A.text(o.lab, o.x, o.y + o.r + 17, 14, o.col, 600, 'center', oa);
             }
           }
           if (s.commit) {

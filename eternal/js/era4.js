@@ -77,7 +77,7 @@
  gateY: 150,
  question: 'والسيف؟',
  optA: { label: 'تضرب', color: '#ff7864' },
- optB: { label: 'تُغمِد السيف', color: '#e6e1d2' },
+ optB: { label: 'تغمد السيف', color: '#e6e1d2' },
  hint: 'اسحب إصبعك للحركة',
  tapHint: 'اضغط في اللحظة',
  tapIcon: true, tapCd: 0.75,
