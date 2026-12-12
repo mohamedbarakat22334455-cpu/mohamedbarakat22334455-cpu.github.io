@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>المكتبة — كتب الوزارة والقناة</title>
+<meta name="description" content="كل كتب المكتبة في مكان واحد: ابحث بالمادة أو باسم الكتاب، شوف عدد كتب كل مادة، ونزّل الكتاب أو اطلبه على تليجرام.">
+<meta name="theme-color" content="#0c6b4f" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1512" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230c6b4f'/><path d='M9 9h6v14H9zM17 9h6v14h-6z' fill='%23fff'/></svg>">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f4;color:#0f1f1a;line-height:1.7;-webkit-text-size-adjust:100%;
+font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:14px 14px 44px}
+a{color:#0a5a43}
+.top{display:flex;align-items:center;gap:10px;font-size:14px;padding:2px 0 12px}
+.top a{text-decoration:none;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid #e2e7e3;min-height:40px;display:inline-flex;align-items:center}
+h1{font-size:clamp(22px,6.4vw,28px);margin:0 0 4px;line-height:1.35}
+.meta{margin:0 0 14px;font-size:13.5px;color:#5a6b64}
+.notice{font-size:13px;line-height:1.6;background:#fdf1e3;border:1px solid #f0dcc2;color:#7a4f18;
+border-radius:12px;padding:10px 12px;margin:0 0 14px}
+.notice b{font-weight:700}
+input[type=search]{width:100%;font:inherit;font-size:16px;padding:13px 14px;border-radius:12px;
+border:1px solid #d9e0db;background:#fff;color:inherit;min-height:48px}
+input[type=search]:focus{outline:3px solid #0c6b4f;outline-offset:1px;border-color:#0c6b4f}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;font:inherit;font-size:13.5px;padding:8px 14px;border-radius:999px;border:1px solid #d9e0db;
+background:#fff;color:#3d4a45;min-height:40px;cursor:pointer;white-space:nowrap}
+.chip[aria-pressed=true]{background:#0c6b4f;border-color:#0c6b4f;color:#fff;font-weight:700}
+h2{font-size:13.5px;font-weight:700;color:#6b7a73;margin:22px 0 8px;letter-spacing:.03em}
+.list{margin:0;padding:0;list-style:none}
+.sub{width:100%;text-align:start;font:inherit;display:flex;align-items:center;justify-content:space-between;
+gap:10px;background:#fff;border:1px solid #e2e7e3;border-radius:14px;padding:14px;margin:0 0 8px;cursor:pointer;color:inherit}
+.sub:hover{border-color:#0c6b4f}
+.sub:focus-visible{outline:3px solid #0c6b4f;outline-offset:2px}
+.sub .n{font-weight:700;font-size:15.5px;display:block;line-height:1.45}
+.sub .st{display:block;font-size:12.5px;color:#6b7a73;margin-top:2px}
+.sub .c{flex:0 0 auto;font-size:12.5px;font-weight:700;color:#0a5a43;background:#eaf4ef;
+border-radius:999px;padding:4px 10px;white-space:nowrap}
+.book{background:#fff;border:1px solid #e2e7e3;border-radius:14px;padding:13px 14px;margin:0 0 8px}
+.book .t{font-weight:700;font-size:15px;line-height:1.5;margin:0 0 3px}
+.book .m{font-size:12.5px;color:#6b7a73;margin:0}
+.book .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btn{font:inherit;font-size:14px;font-weight:700;text-decoration:none;padding:10px 15px;border-radius:10px;
+min-height:44px;display:inline-flex;align-items:center;background:#0c6b4f;color:#fff;border:1px solid #0c6b4f}
+.btn.alt{background:#fff;color:#0a5a43;border-color:#cfdcd5}
+.btn.tg{background:#1d7fa8;border-color:#1d7fa8;color:#fff}
+.off{font-size:12.5px;color:#8a6a3a;background:#fdf6ec;border:1px solid #f0e0c8;border-radius:10px;padding:9px 11px;margin-top:10px}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;
+background:#eef4ff;color:#2a4d8f;border:1px solid #d5e1f8;margin-inline-start:6px;vertical-align:2px;white-space:nowrap}
+.empty{font-size:14px;color:#6b7a73;padding:18px 2px}
+.backrow{margin:16px 0 0}
+.back{font:inherit;font-size:14px;font-weight:700;color:#0a5a43;background:none;border:0;padding:10px 2px;cursor:pointer}
+.back:focus-visible{outline:3px solid #0c6b4f;outline-offset:2px;border-radius:8px}
+footer{margin-top:30px;border-top:1px solid #e2e7e3;padding-top:14px;font-size:12.5px;color:#78857f;line-height:1.8}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-color-scheme:dark){
+body{background:#0d1512;color:#e9f1ec}
+a{color:#8fdcbd}
+.top a{background:#141f1a;border-color:#22322b}
+.meta{color:#9ab0a6}
+.notice{background:#2a2318;border-color:#463a24;color:#e0b678}
+input[type=search]{background:#141f1a;border-color:#22322b}
+.chip{background:#141f1a;border-color:#22322b;color:#cfe3d9}
+.chip[aria-pressed=true]{background:#1c7a5c;border-color:#1c7a5c;color:#fff}
+h2{color:#8ba198}
+.sub,.book{background:#141f1a;border-color:#22322b}
+.sub:hover{border-color:#3f8f74}
+.sub .n{color:#e9f1ec}.sub .st{color:#8ba198}
+.sub .c{background:#16281f;color:#8fdcbd}
+.book .t{color:#f2f8f4}.book .m{color:#8ba198}
+.btn.alt{background:#141f1a;color:#8fdcbd;border-color:#2b3d34}
+.off{background:#241f16;border-color:#3d3322;color:#e0b678}
+.tag{background:#1a2436;color:#a9c2ef;border-color:#2a3a55}
+footer{border-color:#22322b;color:#7d9189}
+.back{color:#8fdcbd}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><a href="/">← الرئيسية</a></div>
+<h1>المكتبة</h1>
+<p class="meta" id="meta">بتحمّل الكتب…</p>
+<div class="notice" id="notice" hidden></div>
+
+<label class="sr" for="q">ابحث في المكتبة</label>
+<input id="q" type="search" inputmode="search" autocomplete="off" placeholder="ابحث باسم الكتاب أو المادة">
+
+<div class="chips" id="stages"></div>
+<div id="view" aria-live="polite"></div>
+
+<footer>
+الكتب اللي عليها <span class="tag">كتاب خارجي</span> مش من مطبوعات الوزارة — دي كتب نازلة على قناة تليجرام.<br>
+كل كتاب ليه صفحة قراءة جوه الموقع: <a href="/books/">المكتبة الكاملة</a>.
+</footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+var API="https://barakat11.pythonanywhere.com/api/catalog";
+var SNAP="/data/catalog.json";
+var KEY="lib.v1";
+var D=null, state={q:"",stage:"",subj:""};
+var $=function(id){return document.getElementById(id)};
+
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function num(n){try{return Number(n).toLocaleString("ar-EG")}catch(e){return String(n)}}
+function when(s){
+  if(!s) return "";
+  var d=new Date(String(s).replace(" ","T"));
+  if(isNaN(d.getTime())) return String(s).slice(0,16).replace("T"," ");
+  try{return d.toLocaleString("ar-EG",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}
+  catch(e){return d.toISOString().slice(0,16).replace("T"," ")}
+}
+function norm(s){
+  return String(s||"").replace(/[\u064B-\u0652\u0670\u0640]/g,"")
+   .replace(/[\u0623\u0625\u0622\u0671]/g,"\u0627").replace(/\u0649/g,"\u064A")
+   .replace(/\u0629/g,"\u0647").replace(/\u0624/g,"\u0648").replace(/\u0626/g,"\u064A")
+   .replace(/[^\p{L}\p{N}\s]+/gu," ").replace(/\s+/g," ").trim().toLowerCase();
+}
+
+function cacheRead(){
+  try{var c=JSON.parse(localStorage.getItem(KEY)||"null");
+    if(c&&c.d&&Array.isArray(c.d.books)&&c.d.books.length&&Date.now()-c.t<900000) return c;}catch(e){}
+  return null;
+}
+function cacheWrite(d,live){
+  try{localStorage.setItem(KEY,JSON.stringify({t:Date.now(),live:live,d:d}))}catch(e){}
+}
+function timeoutFetch(url,ms){
+  return new Promise(function(res,rej){
+    var ctl=("AbortController" in window)?new AbortController():null;
+    var t=setTimeout(function(){if(ctl)ctl.abort();rej(new Error("timeout"))},ms);
+    fetch(url,{signal:ctl?ctl.signal:undefined,cache:"no-cache"}).then(function(r){
+      clearTimeout(t); if(!r.ok){rej(new Error("http "+r.status));return} res(r);
+    }).catch(function(e){clearTimeout(t);rej(e)});
+  });
+}
+function ok(d){return d&&Array.isArray(d.books)&&d.books.length>0}
+
+function loadLive(){
+  return timeoutFetch(API,7000).then(function(r){return r.json()}).then(function(d){
+    if(!ok(d)) throw new Error("bad body");
+    return {d:d,live:true};
+  }).catch(function(){ return timeoutFetch(SNAP,9000).then(function(r){return r.json()}).then(function(d){
+    if(!ok(d)) throw new Error("bad snapshot");
+    return {d:d,live:false};
+  }).catch(function(){ return null; });
+  });
+}
+
+function boot(){
+  var c=cacheRead();
+  if(c){ D=c.d; D._live=c.live; D._cached=true; render(); }
+  loadLive().then(function(res){
+    if(!res){ if(!D){ fail(); } return; }
+    var same = D && String(D.updated)===String(res.d.updated) && D._live===res.live;
+    if(!same){ D=res.d; D._live=res.live; cacheWrite(res.d,res.live); render(); }
+  });
+}
+
+function fail(){
+  $("meta").textContent="";
+  $("view").innerHTML='<p class="empty">المكتبة مش راضية تحمّل دلوقتي. جرّب تحدّث الصفحة، أو افتح البوت على تليجرام: '+
+    '<a href="https://t.me/mozakratonline_bot">@mozakratonline_bot</a>.</p>';
+}
+
+function stages(){
+  var seen={},out=[];
+  D.books.forEach(function(b){
+    var k=b.stc||b.st||"";
+    if(!k) return;
+    if(!seen[k]){seen[k]=1;out.push({k:k,n:b.st||k})}
+  });
+  return out;
+}
+
+function subjList(){
+  var map={};
+  D.books.forEach(function(b){
+    var k=b.sc||b.s||"?";
+    if(!map[k]) map[k]={k:k,n:b.s||"من غير مادة",st:b.st||"",stc:b.stc||"",c:0};
+    map[k].c++;
+  });
+  var arr=Object.keys(map).map(function(k){return map[k]});
+  var so={first:1,second:2,bac:3,third:4};
+  var rank={}; D.books.forEach(function(b,i){
+    var k=b.sc||b.s||"?"; if(rank[k]===undefined) rank[k]=i;
+  });
+  arr.sort(function(a,b){
+    var sa=so[a.stc]||9, sb=so[b.stc]||9;
+    if(sa!==sb) return sa-sb;
+    return (rank[a.k]||0)-(rank[b.k]||0);
+  });
+  return arr;
+}
+
+function bookRow(b){
+  var t=esc(b.t||"كتاب");
+  var chip = (b.src==="extras")?'<span class="tag">كتاب خارجي</span>':"";
+  var meta=[];
+  if(b.st) meta.push(esc(b.st));
+  if(b.p) meta.push(num(b.p)+" صفحة");
+  var acts=[];
+  if(b.pdf){
+    acts.push('<a class="btn" href="'+esc(b.pdf)+'" target="_blank" rel="noopener">تحميل PDF</a>');
+  }
+  if(b.src!=="extras" && b.id && /^[a-z0-9-]+$/i.test(b.id)){
+    acts.push('<a class="btn alt" href="/books/book/'+esc(b.id)+'.html">اقرا جوه الموقع</a>');
+  }
+  if(b.tg){
+    acts.push('<a class="btn tg" href="'+esc(b.tg)+'" target="_blank" rel="noopener">ابعتهولي على تليجرام</a>');
+  }
+  var off = (!b.pdf && !b.tg) ? '<p class="off">الكتاب ده مش متاح للتحميل من الموقع. اطلبه من البوت على تليجرام وهتلاقيه.</p>' : "";
+  var offTg = (b.src==="extras" && !b.pdf && b.tg) ? '<p class="off">الكتاب ده على تليجرام، مش ملف على سيرفر — اللينك بيفتح البوت ويبعتهولك.</p>' : "";
+  return '<div class="book"><p class="t">'+t+chip+'</p>'+
+    (meta.length?'<p class="m">'+meta.join(" · ")+'</p>':"")+
+    (acts.length?'<div class="acts">'+acts.join("")+'</div>':"")+ off + offTg +'</div>';
+}
+
+function render(){
+  var books=D.books;
+  var live = D._live;
+  var w=when(D.updated);
+  $("meta").textContent = num(D.count||books.length)+" كتاب · "+
+    (live?"محدّثة من البوت":"نسخة محفوظة")+(w?" · آخر تحديث "+w:"");
+  var n=$("notice");
+  if(live){ n.hidden=true; }
+  else{
+    n.hidden=false;
+    n.innerHTML="<b>الكتالوج المباشر مش متوصل لسه.</b> اللي بتشوفه دلوقتي نسخة محفوظة من مكتبة الوزارة، "+
+      "والكتب الجديدة اللي بتنزل على القناة مش هتظهر فيه. أول ما الاتصال يتظبط الصفحة هتتحدّث لوحدها.";
+  }
+  // stage chips
+  var st=stages(), chips='<button class="chip" data-stage="" aria-pressed="'+(state.stage===""?"true":"false")+'">كل الصفوف</button>';
+  st.forEach(function(s){
+    chips+='<button class="chip" data-stage="'+esc(s.k)+'" aria-pressed="'+(state.stage===s.k?"true":"false")+'">'+esc(s.n)+'</button>';
+  });
+  $("stages").innerHTML=chips;
+
+  var q=norm(state.q);
+  var view=$("view"), html="";
+
+  if(q){
+    var hits=books.filter(function(b){
+      if(state.stage && (b.stc||"")!==state.stage) return false;
+      return norm((b.t||"")+" "+(b.s||"")).indexOf(q)>=0;
+    });
+    html='<h2>'+num(hits.length)+' نتيجة</h2>';
+    if(!hits.length) html+='<p class="empty">مفيش كتاب بالاسم ده. جرّب كلمة أقصر، أو دوّر بالمادة.</p>';
+    else html+=hits.map(bookRow).join("");
+    view.innerHTML=html; return;
+  }
+
+  if(state.subj){
+    var list=books.filter(function(b){return (b.sc||b.s)===state.subj});
+    var name=(list[0]&&list[0].s)||"";
+    html='<p class="backrow"><button class="back" data-back="1">← كل المواد</button></p>'+
+      '<h2>'+esc(name)+' · '+num(list.length)+' كتاب</h2>';
+    html+=list.map(bookRow).join("");
+    view.innerHTML=html; return;
+  }
+
+  var subs=subjList().filter(function(s){
+    if(!state.stage) return true;
+    var b=D.books.find(function(x){return (x.sc||x.s)===s.k});
+    return b && (b.stc||"")===state.stage;
+  });
+  html='<h2>'+num(subs.length)+' مادة</h2><ul class="list">';
+  html+=subs.map(function(s){
+    return '<li><button class="sub" data-subj="'+esc(s.k)+'"><span><span class="n">'+esc(s.n)+
+      '</span><span class="st">'+esc(s.st)+'</span></span><span class="c">'+num(s.c)+' كتاب</span></button></li>';
+  }).join("");
+  html+="</ul>";
+  if(!subs.length) html+='<p class="empty">مفيش مواد في الصف ده.</p>';
+  view.innerHTML=html;
+}
+
+function setHash(){
+  var h="";
+  if(state.subj) h="s="+encodeURIComponent(state.subj);
+  if(history.replaceState) history.replaceState(null,"",h?"#"+h:location.pathname);
+}
+function fromHash(){
+  var m=/^#s=(.+)$/.exec(location.hash||"");
+  state.subj = m?decodeURIComponent(m[1]):"";
+}
+
+$("q").addEventListener("input",function(e){
+  state.q=e.target.value||""; state.subj=""; render();
+});
+$("stages").addEventListener("click",function(e){
+  var b=e.target.closest("button[data-stage]"); if(!b) return;
+  state.stage=b.getAttribute("data-stage"); state.subj=""; render();
+});
+$("view").addEventListener("click",function(e){
+  var b=e.target.closest("button"); if(!b) return;
+  if(b.hasAttribute("data-subj")){ state.subj=b.getAttribute("data-subj"); state.q=""; $("q").value=""; setHash(); render(); window.scrollTo(0,0); return; }
+  if(b.hasAttribute("data-back")){ state.subj=""; setHash(); render(); window.scrollTo(0,0); }
+});
+window.addEventListener("hashchange",function(){ fromHash(); render(); });
+
+fromHash();
+boot();
+})();
+</script>
+</body>
+</html>
