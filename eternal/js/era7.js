@@ -2,6 +2,16 @@
 (function () {
  var E = window.E, A = E.art, ctx = E.ctx;
 
+ function stepBolt(s, b, dt) {
+ b.t += dt;
+ b.x += b.vx * dt; b.y += b.vy * dt;
+ if (s.inv <= 0 && E.dist(b.x, b.y, s.p.x, s.p.y) < 20) {
+ s.light = Math.max(0, s.light - 14); s.shake = 8; s.hitFlash = 1;
+ return false;
+ }
+ return !(b.t > 2.4 || b.x < -20 || b.x > E.W + 20 || b.y < s.cam - 60 || b.y > s.cam + E.H + 60);
+ }
+
  E.scenes.era7 = E.makeEra({
  key: 'era7', era: 7, pal: 'future',
  card: ['العهد السابع', 'المستقبل', '٢١٠٠ م'],
@@ -19,7 +29,7 @@
  bg: function (worldH) { return A.bgFuture(worldH, E.fate); },
 
  init: function (s, fate) {
- s.lasers = []; s.drones = []; s.bolts = []; s.spawnT = 1.2; s.droneT = 2;
+ s.lasers = s.hostiles(); s.drones = s.hostiles(); s.bolts = s.hostiles(stepBolt); s.spawnT = 1.2; s.droneT = 2;
  s.dash = 0; s.inv = 0; s.dashV = { x: 0, y: 0 };
  s.motes = [];
  for (var i = 0; i < 9; i++) s.motes.push({ x: E.rand(80, E.W - 80), y: E.rand(300, s.worldH - 220), a: 1, ph: E.rand(0, 6.28) });
@@ -29,6 +39,12 @@
 
  spawn: function (s, dt, prog) {
  s.inv = Math.max(0, s.inv - dt);
+ if (s.dash > 0) {
+ var travel = Math.min(dt, s.dash);
+ s.dash -= travel;
+ s.p.x = E.clamp(s.p.x + s.dashV.x * travel, 26, E.W - 26);
+ s.p.y = E.clamp(s.p.y + s.dashV.y * travel, 196, s.worldH - 26);
+ }
  s.spawnT -= dt;
  if (s.spawnT <= 0) {
  s.spawnT = Math.max(0.9, 2.0 - prog * 0.9) * (s.broken ? 1.25 : 1);
@@ -48,8 +64,8 @@
  h.t += dt;
  if (h.t > 0.9 && !h.fired) h.fired = 1;
  if (h.fired && h.t < 1.35) {
- if (!h.hit && Math.abs(p.y - h.y) < 15) {
- h.hit = 1; s.light = Math.max(0, s.light - 21); s.shake = 10; s.hitFlash = 1;
+ if (!h.hit && s.inv <= 0 && Math.abs(p.y - h.y) < 15) {
+ h.hit = 1; s.light = Math.max(0, s.light - 17); s.shake = 10; s.hitFlash = 1;
  }
  }
  return h.t < 1.7;
@@ -77,18 +93,7 @@
  for (var q = 0; q < 12; q++) s.parts.push({ x: mo.x, y: mo.y, vx: E.rand(-90, 90), vy: E.rand(-90, 90), life: 0.7, c: 'rgba(120,240,255,' });
  }
  }
- /* bolts */
- for (i = s.bolts.length - 1; i >= 0; i--) {
- var b = s.bolts[i];
- b.t += 0.016;
- b.x += b.vx * 0.016; b.y += b.vy * 0.016;
- if (s.inv <= 0 && E.dist(b.x, b.y, s.p.x, s.p.y) < 20) {
- s.light = Math.max(0, s.light - 17); s.shake = 8; s.hitFlash = 1;
- s.bolts.splice(i, 1);
- continue;
- }
- if (b.t > 2.4 || b.x < -20 || b.x > E.W + 20 || b.y < s.cam - 60 || b.y > s.cam + E.H + 60) s.bolts.splice(i, 1);
- }
+
  },
  drawPick: function (s) {
  for (var i = 0; i < s.motes.length; i++) {
@@ -107,7 +112,8 @@
  tap: function (s, x, y) {
  if (s.dash > 0 || s.inv > 0) return;
  s.tapCd = 1.5;
- var I = E.input, dx = I.down ? I.dx : 0, dy = I.down ? I.dy : -1;
+ var dx = x - s.p.x, dy = y - s.p.y;
+ if (Math.abs(dx) + Math.abs(dy) < 10 || y - s.cam > E.H - 140) { dx = 0; dy = -1; }
  var m = Math.sqrt(dx * dx + dy * dy) || 1;
  s.dashV = { x: (dx / m) * 520, y: (dy / m) * 520 };
  s.dash = 0.18; s.inv = 0.34;
@@ -119,10 +125,6 @@
  var i;
  /* dash after-images */
  if (s.dash > 0) {
- s.dash -= 0.016;
- s.p.x += s.dashV.x * 0.016; s.p.y += s.dashV.y * 0.016;
- s.p.x = E.clamp(s.p.x, 26, E.W - 26);
- s.p.y = E.clamp(s.p.y, 196, s.worldH - 26);
  for (i = 0; i < 3; i++) {
  ctx.globalAlpha = 0.18 - i * 0.05;
  A.hero(s.p.x - s.dashV.x * 0.02 * (i + 1), s.p.y - s.dashV.y * 0.02 * (i + 1), s.t, s.light, 'future', 1);

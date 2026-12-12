@@ -2,6 +2,15 @@
 (function () {
  var E = window.E, A = E.art, ctx = E.ctx;
 
+ function stepFlood(s, h, dt) {
+ s.water -= dt * (22 + s.prog * 23) * s.flood;
+ /* drowning */
+ if (s.p.y > s.water - 16) {
+ s.light = Math.max(0, s.light - dt * 17);
+ s.shake = 6; s.hitFlash = Math.max(s.hitFlash, 0.5);
+ }
+ }
+
  E.scenes.era2 = E.makeEra({
  key: 'era2', era: 2, pal: 'babylon',
  card: ['العهد الثاني', 'بابل', '١٧٥٠ ق.م'],
@@ -19,34 +28,45 @@
  bg: function (worldH, fate) { return A.bgBabylon(worldH, fate); },
 
  init: function (s, fate) {
- s.bricks = []; s.spawnT = 1.2; s.glyphs = [];
+ s.bricks = s.hostiles(); s.spawnT = 1.2; s.glyphs = [];
  s.water = s.worldH;
+ s.floodHazard = s.hostiles(stepFlood); s.floodHazard.push({});
  s.flood = (fate && fate.choices && fate.choices[1] === 'a') ? 1.15 : 1.0;
  s.motes = [];
  for (var i = 0; i < 6; i++) s.motes.push({ x: E.rand(60, E.W - 60), y: E.rand(260, s.worldH - 200), a: 1, ph: E.rand(0, 6.28) });
  },
 
  spawn: function (s, dt, prog) {
- /* the flood climbs behind you, always */
- s.water -= dt * (24 + prog * 26) * s.flood;
  s.spawnT -= dt;
  if (s.spawnT <= 0) {
- s.spawnT = Math.max(0.42, 1.5 - prog * 1.0);
+ s.spawnT = Math.max(0.85, 1.85 - prog * 0.85);
  var x = E.clamp(s.p.x + E.rand(-120, 120), 70, E.W - 70);
  s.bricks.push({ x: x, y: s.cam - 40, warn: 0.75, vy: 0, w: E.rand(16, 26), h: E.rand(14, 22), done: 0, spin: E.rand(-1, 1) });
  }
- /* drowning */
- if (s.p.y > s.water - 16) {
- s.light = Math.max(0, s.light - dt * 17);
- s.shake = 6; s.hitFlash = Math.max(s.hitFlash, 0.5);
+ for (var i = s.glyphs.length - 1; i >= 0; i--) {
+ var gl = s.glyphs[i]; gl.t += dt;
+ if (gl.t > 0.4 && !gl.burst) {
+ gl.burst = 1;
+ /* the word lands: everything close enough breaks */
+ for (var b = s.bricks.length - 1; b >= 0; b--) {
+ var br = s.bricks[b];
+ if (E.dist(br.x, br.warn > 0 ? s.p.y + 6 : br.y, gl.x, gl.y) < 92) {
+ s.bricks.splice(b, 1);
+ for (var q = 0; q < 8; q++) s.parts.push({ x: br.x, y: br.y, vx: E.rand(-110, 110), vy: E.rand(-110, 40), life: 0.7, c: 'rgba(150,210,255,' });
  }
+ }
+ s.shake = 5;
+ }
+ if (gl.t > 0.75) s.glyphs.splice(i, 1);
+ }
+
  },
 
  haz: function (s, b, dt) {
  if (b.warn > 0) {
  b.warn -= dt;
  b.y = s.cam - 40;
- b.x = E.lerp(b.x, s.p.x, 0.02); /* it follows, a little: you must keep moving */
+ b.x = E.lerp(b.x, s.p.x, 1 - Math.exp(-0.45 * dt)); /* it follows, a little: you must keep moving */
  return true;
  }
  b.vy = Math.min(820, b.vy + 2500 * dt);
@@ -54,7 +74,7 @@
  b.spin += dt * 2;
  if (!b.done && Math.abs(b.x - s.p.x) < 22 && Math.abs(b.y - s.p.y) < 26) {
  b.done = 1;
- s.light = Math.max(0, s.light - 19); s.shake = 10; s.hitFlash = 1;
+ s.light = Math.max(0, s.light - 15); s.shake = 10; s.hitFlash = 1;
  for (var k = 0; k < 8; k++) s.parts.push({ x: b.x, y: b.y, vx: E.rand(-80, 80), vy: E.rand(-80, 40), life: 0.6, c: 'rgba(200,140,90,' });
  }
  if (b.y > s.cam + E.H + 60 || b.done) return false;
@@ -94,7 +114,6 @@
  /* glyphs: written, then spoken */
  for (var i = s.glyphs.length - 1; i >= 0; i--) {
  var gl = s.glyphs[i];
- gl.t += 0.016;
  var a = gl.t < 0.4 ? gl.t / 0.4 : Math.max(0, 1 - (gl.t - 0.4) / 0.3);
  ctx.save();
  ctx.translate(gl.x, gl.y);
@@ -105,19 +124,6 @@
  ctx.beginPath(); ctx.moveTo(-10, 8); ctx.lineTo(-2, 8); ctx.stroke();
  E.blob(gl.x, gl.y, 20 + gl.t * 60, 'rgba(120,200,255,0.5)', a * 0.6);
  ctx.restore();
- if (gl.t > 0.4 && !gl.burst) {
- gl.burst = 1;
- /* the word lands: everything close enough breaks */
- for (var b = s.bricks.length - 1; b >= 0; b--) {
- var br = s.bricks[b];
- if (E.dist(br.x, br.y, gl.x, gl.y) < 92) {
- s.bricks.splice(b, 1);
- for (var q = 0; q < 8; q++) s.parts.push({ x: br.x, y: br.y, vx: E.rand(-110, 110), vy: E.rand(-110, 40), life: 0.7, c: 'rgba(150,210,255,' });
- }
- }
- s.shake = 5;
- }
- if (gl.t > 0.75) s.glyphs.splice(i, 1);
  }
  /* the flood */
  var wy = s.water;

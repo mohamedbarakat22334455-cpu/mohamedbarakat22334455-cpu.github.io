@@ -106,6 +106,16 @@
   E.makeEra = function (cfg) {
     var s = (E.scenes[cfg.key] = {});
     s.cfg = cfg;
+    // All hostile groups are created here. Raw arrays used for rendering are
+    // views of the same registered storage that the simulation steps.
+    var groups = [];
+    s.hostiles = function (step) {
+      var update = step || cfg.haz;
+      if (typeof update !== 'function') throw new Error('Hostile group needs an update function: ' + cfg.key);
+      var items = [];
+      groups.push({ items: items, update: update });
+      return items;
+    };
 
     s.enter = function () {
       var f = (E.fate = E.fate || E.newFate());
@@ -118,7 +128,7 @@
       s.t = 0; s.shake = 0; s.dead = 0; s.arrived = 0; s.arrT = 0;
       s.hold = { target: null, t: 0 };
       s.commit = null;
-      s.hazards = []; s.pickups = []; s.parts = []; s.rings = [];
+      groups = []; s.beat = null; s.pickups = []; s.parts = []; s.rings = [];
       s.spawnT = 0; s.pickT = 0; s.tapCd = 0; s.flash = 0; s.hitFlash = 0; s.line = null;
       s.prog = 0;
       s.gate = { x: E.W / 2, y: (cfg.gateY || 150) };
@@ -275,13 +285,16 @@
 
       var prevL = s.light;
       if (cfg.spawn) cfg.spawn(s, dt, s.prog);
-      if (cfg.pick) cfg.pick(s, dt, s.prog);
 
-      for (i = s.hazards.length - 1; i >= 0; i--) {
-        var h = s.hazards[i];
-        var keep = cfg.haz ? cfg.haz(s, h, dt) : true;
-        if (keep === false) s.hazards.splice(i, 1);
+      for (var j = 0; j < groups.length; j++) {
+        var g = groups[j];
+        for (i = g.items.length - 1; i >= 0; i--) {
+          if (g.update(s, g.items[i], dt) === false) g.items.splice(i, 1);
+        }
       }
+      if (s.light <= 0) { s.light = 0; s.dead = 1.7; if (E.snd) E.snd.dead(); return; }
+      if (s.light < prevL - 3 && E.snd) E.snd.hit();
+      if (cfg.pick) cfg.pick(s, dt, s.prog);
       for (i = s.pickups.length - 1; i >= 0; i--) {
         var o = s.pickups[i];
         if (o.taken) { s.pickups.splice(i, 1); continue; }
@@ -293,7 +306,6 @@
           for (var q = 0; q < 12; q++) s.parts.push({ x: o.x, y: o.y, vx: E.rand(-90, 90), vy: E.rand(-90, 90), life: 0.7, c: 'rgba(255,200,110,' });
         }
       }
-      if (s.light < prevL - 3 && E.snd) E.snd.hit();
       /* the spared come back to help, one age later */
       for (i = 0; i < s.helpers.length; i++) {
         var hp = s.helpers[i];

@@ -1,5 +1,5 @@
 /* ETERNAL :: offline shell. Navigation = network-first with cached fallback; assets = cache-first. */
-const VERSION = 'eternal-v8';
+const VERSION = 'eternal-v9';
 const SHELL = [
   './', './index.html', './app.css', './manifest.webmanifest',
   './js/core.js', './js/audio.js', './js/art.js', './js/art2.js', './js/bg2.js', './js/engine.js',
@@ -10,7 +10,7 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((file) => new Request(new URL(file, self.registration.scope), {cache: "reload"})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -25,7 +25,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return;
 
   if (req.mode === 'navigate') {
     e.respondWith(

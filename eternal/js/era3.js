@@ -23,10 +23,10 @@
 
  init: function (s, fate) {
  s.free = !!(fate && fate.choices && fate.choices[1] === 'b');
- s.ice = []; s.iceT = 1.2; s.gust = { t: 3, dir: 1, str: 0, blow: 0 };
+ s.ice = s.hostiles(); s.iceT = 1.2; s.gust = { t: 3, dir: 1, str: 0, blow: 0 };
  s.snow = [];
  for (var i = 0; i < 70; i++) s.snow.push({ x: E.rand(0, E.W), y: E.rand(0, E.H), s: E.rand(0.6, 1.8) });
- s.foes = []; s.souls = []; s.pulse = { cd: 0, r: 0, active: 0 };
+ s.foes = s.hostiles(); s.souls = []; s.pulse = { cd: 0, r: 0, active: 0 };
  if (s.free) {
  for (var f = 0; f < 4; f++) s.foes.push({ x: E.rand(150, E.W - 60), y: s.worldH - 420 - f * 210, seed: E.rand(0, 6.3), stun: 0, cool: 0, vx: 0, vy: 0 });
  for (var m = 0; m < 4; m++) s.souls.push({ x: E.rand(140, E.W - 40), y: E.rand(300, s.worldH - 200), a: 1, ph: E.rand(0, 6.3) });
@@ -63,7 +63,7 @@
  }
  s.iceT -= dt;
  if (s.iceT <= 0) {
- s.iceT = Math.max(0.42, 1.25 - prog * 0.7);
+ s.iceT = Math.max(0.68, 1.5 - prog * 0.65);
  var ix = E.clamp(s.p.x + E.rand(-96, 96), 60, E.W - 30);
  s.ice.push({ x: ix, y: s.cam - 46, warn: 0.55, vy: 0, h: E.rand(30, 52), w: E.rand(5, 9), done: 0 });
  }
@@ -76,7 +76,7 @@
  h.vy = Math.min(760, h.vy + 2400 * dt);
  h.y += h.vy * dt;
  if (!h.done && Math.abs(h.x - p.x) < 20 && Math.abs(h.y - p.y) < 26) {
- h.done = 1; s.light = Math.max(0, s.light - 19); s.shake = 10; s.hitFlash = 1;
+ h.done = 1; s.light = Math.max(0, s.light - 15); s.shake = 10; s.hitFlash = 1;
  }
  return !(h.y > p.y + 36 || h.done);
  }
@@ -85,12 +85,12 @@
  fo.cool = Math.max(0, fo.cool - dt);
  if (fo.stun > 0) { fo.stun -= dt; return true; }
  var dx = p.x - fo.x, dy = p.y - fo.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
- var fsp = 108 + s.prog * 74;
+ var fsp = 95 + s.prog * 62;
  fo.vx = E.lerp(fo.vx, (dx / d) * fsp, dt * 1.6);
  fo.vy = E.lerp(fo.vy, (dy / d) * fsp, dt * 1.6);
  fo.x += fo.vx * dt; fo.y += fo.vy * dt;
  if (fo.cool <= 0 && d < 24) {
- s.light = Math.max(0, s.light - 18); fo.cool = 1.5; s.shake = 9; s.hitFlash = 1;
+ s.light = Math.max(0, s.light - 15); fo.cool = 1.5; s.shake = 9; s.hitFlash = 1;
  fo.x -= (dx / d) * 40; fo.y -= (dy / d) * 40;
  }
  return true;
@@ -133,7 +133,7 @@
  s.pulse = { cd: 2.6, r: 0, active: 0.55 };
  for (var j = s.ice.length - 1; j >= 0; j--) {
  var ic = s.ice[j];
- if (E.dist(ic.x, ic.y, s.p.x, s.p.y - 10) < 150) {
+ if (E.dist(ic.x, ic.warn > 0 ? s.p.y : ic.y, s.p.x, s.p.y - 10) < 150) {
  s.ice.splice(j, 1);
  for (var q = 0; q < 7; q++) s.parts.push({ x: ic.x, y: ic.y, vx: E.rand(-60, 60), vy: E.rand(-40, 60), life: 0.6, c: 'rgba(200,240,255,' });
  }

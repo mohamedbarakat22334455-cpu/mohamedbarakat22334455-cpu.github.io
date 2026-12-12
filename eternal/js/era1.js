@@ -20,7 +20,7 @@
  init: function (s) {
  s.motes = [];
  for (var i = 0; i < 10; i++) s.motes.push({ x: E.rand(38, E.W - 38), y: E.rand(240, s.worldH - 140), a: 1, ph: E.rand(0, 6.28) });
- s.shadows = [];
+ s.shadows = s.hostiles();
  s.spawnT = 0;
  s.bursts = [];
  s.dust = [];
@@ -40,7 +40,7 @@
  y = E.clamp(p.y + Math.abs(Math.sin(a2)) * r, 90, s.worldH - 20);
  }
  s.shadows.push({ x: x, y: y, seed: E.rand(0, 6.28), vx: 0, vy: 0, cool: 0, stun: 0 });
- s.spawnT = 0.9;
+ s.spawnT = 1.2;
  }
  },
 
@@ -49,7 +49,7 @@
  sh.cool = Math.max(0, sh.cool - dt);
  sh.stun = Math.max(0, (sh.stun || 0) - dt);
  var dx = p.x - sh.x, dy = p.y - sh.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
- var sp = (118 + s.prog * 92) * (sh.cool > 0 || sh.stun > 0 ? 0.15 : 1);
+ var sp = (102 + s.prog * 74) * (sh.cool > 0 || sh.stun > 0 ? 0.15 : 1);
  sh.vx = E.lerp(sh.vx, (dx / d) * sp, dt * 2.2);
  sh.vy = E.lerp(sh.vy, (dy / d) * sp, dt * 2.2);
  sh.x += sh.vx * dt; sh.y += sh.vy * dt;
@@ -60,8 +60,8 @@
  var ox = sh.x - o.x, oy = sh.y - o.y, od = Math.sqrt(ox * ox + oy * oy);
  if (od < 46 && od > 0.1) { sh.x += (ox / od) * 22 * dt; sh.y += (oy / od) * 22 * dt; }
  }
- if (sh.cool <= 0 && d < 25) {
- s.light = Math.max(0, s.light - 18);
+ if (sh.cool <= 0 && sh.stun <= 0 && d < 25) {
+ s.light = Math.max(0, s.light - 14);
  sh.cool = 1.6; s.shake = 9; s.hitFlash = 1;
  sh.x -= (dx / d) * 46; sh.y -= (dy / d) * 46;
  for (var k = 0; k < 10; k++) s.parts.push({ x: p.x, y: p.y, vx: E.rand(-70, 70), vy: E.rand(-70, 70), life: 0.6, c: 'rgba(150,90,200,' });

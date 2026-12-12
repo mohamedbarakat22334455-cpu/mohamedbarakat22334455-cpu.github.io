@@ -9,7 +9,7 @@
 
   s.enter = function () {
     var f = E.fate || E.newFate();
-    s.t = 0; s.dead = 0; s.done = 0; s.intro = 0;
+    s.fin = 0; s.t = 0; s.dead = 0; s.done = 0; s.intro = 0;
     s.bg = A.bgArena(E.H);
     if (E.snd) E.snd.era('boss');
     s.p = { x: E.W / 2, y: E.H * 0.74, vx: 0, vy: 0, moving: 0 };
@@ -99,6 +99,23 @@
         e.stT -= dt;
         e.y = E.lerp(e.y, E.H * 0.30, 1 - Math.pow(0.002, dt));
         if (e.stT <= 0) { e.st = 'fight'; e.cd = 1.1; }
+      } else if (e.st === 'aim') {
+        e.stT -= dt;
+        if (e.stT <= 0) {
+          var dx2 = e.aimX - e.x, dy2 = e.aimY - e.y, dist = Math.hypot(dx2, dy2) || 1;
+          var speed = e.i === 2 ? 380 : 560;
+          e.cvx = dx2 * speed / dist; e.cvy = dy2 * speed / dist;
+          e.st = 'charge'; e.stT = Math.min(1.3, dist / speed + 0.15); e.chargeHit = false;
+        }
+      } else if (e.st === 'charge') {
+        e.stT -= dt;
+        e.x += e.cvx * dt; e.y += e.cvy * dt;
+        if (!e.chargeHit && E.dist(e.x, e.y, p.x, p.y) < 26) { e.chargeHit = true; s.hit(e.i === 2 ? 13 : 16); }
+        if (e.stT <= 0) { e.st = 'return'; }
+      } else if (e.st === 'return') {
+        e.x = E.lerp(e.x, E.W / 2, Math.min(1, dt * 6));
+        e.y = E.lerp(e.y, E.H * 0.30, Math.min(1, dt * 6));
+        if (Math.abs(e.y - E.H * 0.30) < 8) e.st = 'fight';
       } else {
         e.cd -= dt;
         if (e.cd <= 0) {
@@ -158,14 +175,8 @@
     } else if (i === 1) {
       s.bolts.push({ kind: 'brick', x: E.clamp(p.x + E.rand(-40, 40), 40, E.W - 40), y: -30, vy: 0, warn: 0.7, t: 0, life: 5 });
       s.bolts.push({ kind: 'brick', x: E.clamp(p.x + E.rand(-90, 90), 40, E.W - 40), y: -30, vy: 0, warn: 1.05, t: 0, life: 5 });
-    } else if (i === 2) {
-      /* the axe: a straight charge */
-      e.st = 'charge'; e.stT = 0.55;
-      var dx = p.x - e.x, dy = p.y - e.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-      e.cvx = (dx / d) * 430; e.cvy = (dy / d) * 430;
-      s.bolts.push({ kind: 'none', t: 99, x: 0, y: 0, life: 0.01 });
-    } else if (i === 3) {
-      e.st = 'aim'; e.stT = 0.5;
+    } else if (i === 2 || i === 3) {
+      e.st = 'aim'; e.stT = i === 2 ? 0.75 : 0.52;
       e.aimX = p.x; e.aimY = p.y;
     } else if (i === 4) {
       for (var b = 0; b < 2; b++) {
@@ -208,6 +219,11 @@
 
     /* the echo */
     if (e) {
+      if (!e.dead && e.st === 'aim') {
+        ctx.save(); ctx.strokeStyle = '#ff866e'; ctx.lineWidth = 2;
+        ctx.setLineDash([6, 7]); ctx.beginPath();
+        ctx.moveTo(e.x, e.y); ctx.lineTo(e.aimX, e.aimY); ctx.stroke(); ctx.restore();
+      }
       var alpha = e.dead ? Math.max(0, 1 - e.dead) : 1;
       ctx.globalAlpha = alpha;
       /* its own shadow, cast forward */

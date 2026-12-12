@@ -87,7 +87,7 @@
  bg: function (worldH) { return A.bgSamurai(worldH, E.fate); },
 
  init: function (s, fate) {
- s.foes = []; s.spawnT = 1.4; s.slashes = [];
+ s.foes = s.hostiles(); s.spawnT = 1.4; s.slashes = [];
  s.motes = [];
  for (var i = 0; i < 9; i++) s.motes.push({ x: E.rand(80, E.W - 80), y: E.rand(280, s.worldH - 220), a: 1, ph: E.rand(0, 6.28) });
  s.petals = [];
@@ -113,17 +113,17 @@
  if (f.dead) { f.dead += dt; return f.dead < 0.5; }
  f.stT -= dt;
  if (f.st === 'wait') {
- if (f.stT <= 0) { f.st = 'aim'; f.stT = 0.55; }
+ if (f.stT <= 0) { f.st = 'aim'; f.stT = 0.72; }
  } else if (f.st === 'aim') {
  if (f.stT <= 0) {
  var dx = p.x - f.x, dy = p.y - f.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
  f.vx = (dx / d) * 470; f.vy = (dy / d) * 470;
- f.st = 'dash'; f.stT = 0.85;
+ f.st = 'dash'; f.stT = 1.05;
  }
  } else if (f.st === 'dash') {
  f.x += f.vx * dt; f.y += f.vy * dt;
  if (E.dist(f.x, f.y, p.x, p.y) < 24) {
- s.light = Math.max(0, s.light - 23); s.shake = 12; s.hitFlash = 1;
+ s.light = Math.max(0, s.light - 19); s.shake = 12; s.hitFlash = 1;
  f.dead = 0.01;
  }
  if (f.stT <= 0 || f.x < -30 || f.x > E.W + 30) { f.st = 'rest'; f.stT = 0.9; }

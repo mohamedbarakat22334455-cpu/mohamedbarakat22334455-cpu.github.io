@@ -19,7 +19,7 @@
  bg: function (worldH) { return A.bgPirate(worldH, E.fate); },
 
  init: function (s, fate) {
- s.balls = []; s.rocks = []; s.spawnT = 1.6; s.rockT = 3; s.shots = [];
+ s.balls = s.hostiles(); s.rocks = s.hostiles(); s.spawnT = 1.6; s.rockT = 3; s.shots = [];
  s.shipY = s.worldH * 0.46;
  s.motes = [];
  for (var i = 0; i < 9; i++) s.motes.push({ x: E.rand(212, E.W - 62), y: E.rand(300, s.worldH - 200), a: 1, ph: E.rand(0, 6.28) });
@@ -58,7 +58,7 @@
  h.dead = 1; s.light = Math.max(0, s.light - 21); s.shake = 12; s.hitFlash = 1;
  for (var k = 0; k < 10; k++) s.parts.push({ x: h.x, y: h.y, vx: E.rand(-120, 120), vy: E.rand(-120, 40), life: 0.6, c: 'rgba(255,170,90,' });
  }
- if (h.y > s.worldH || h.x > E.W + 40 || h.t > 3.2) return false;
+ if (h.dead || h.y > s.worldH || h.x > E.W + 40 || h.t > 3.2) return false;
  return true;
  }
  /* falling rock */
@@ -102,7 +102,7 @@
  for (var i = 0; i < s.balls.length; i++) {
  var b = s.balls[i];
  var d = E.dist(b.x, b.y, x, y);
- if (d < 260 && d < bd) { bd = d; best = b; }
+ if (!b.dead && d < 84 && d < bd) { bd = d; best = b; }
  }
  if (best) {
  best.dead = 1;

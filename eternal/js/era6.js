@@ -19,10 +19,10 @@
  bg: function (worldH) { return A.bgFactory(worldH, E.fate); },
 
  init: function (s, fate) {
- s.vents = []; s.pends = []; s.motes = []; s.freeze = 0; s.gears = [];
+ s.vents = s.hostiles(); s.pends = s.hostiles(); s.motes = []; s.freeze = 0; s.machineT = 0; s.gears = [];
  var i;
- for (i = 0; i < 16; i++) {
- s.vents.push({ x: (i % 2 ? E.W - 96 : 96), y: 320 + i * 118, ph: E.rand(0, 4.2) });
+ for (i = 0; i < 12; i++) {
+ s.vents.push({ x: (i % 2 ? E.W - 96 : 96), y: 320 + i * 157, ph: E.rand(0, 4.2) });
  }
  for (i = 0; i < 6; i++) {
  s.pends.push({ y: 420 + i * 300, ph: E.rand(0, 6.3), sp: 0.9 + (i % 3) * 0.18, x: E.W / 2 });
@@ -32,15 +32,15 @@
  /* the machine was fed in the age before: it is hungrier, and richer */
  s.fed = !!(fate && fate.choices && fate.choices[5] === 'a');
  if (s.fed) { s.motes.push({ x: E.rand(120, E.W - 120), y: s.worldH * 0.4, a: 1, ph: 0 }); }
- s.bursts = []; s.burstT = 2.2;
+ s.pipeBursts = s.hostiles(); s.burstT = 2.2;
  },
 
  spawn: function (s, dt, prog) {
  s.freeze = Math.max(0, s.freeze - dt);
- s.burstT -= dt;
+ if (s.freeze <= 0) { s.burstT -= dt; s.machineT += dt; }
  if (s.burstT <= 0) {
- s.burstT = Math.max(2.2, 3.4 - prog * 1.2);
- s.hazards.push({ burst: 1, x: E.clamp(s.p.x + E.rand(-26, 26), 60, E.W - 60), y: s.p.y + 26, t: 0 });
+ s.burstT = Math.max(2.8, 3.8 - prog);
+ s.pipeBursts.push({ burst: 1, x: E.clamp(s.p.x + E.rand(-12, 12), 60, E.W - 60), y: s.p.y - 16, t: 0 });
  }
  },
 
@@ -49,27 +49,26 @@
  var p = s.p;
  if (h.burst) {
  h.t += dt;
- if (!h.hit && h.t > 0.75 && h.t < 1.25 && Math.abs(p.x - h.x) < 26) {
- h.hit = 1; s.light = Math.max(0, s.light - 17); s.shake = 8; s.hitFlash = 1;
+ if (!h.hit && h.t > 0.75 && h.t < 1.25 && Math.abs(p.x - h.x) < 26 && p.y > h.y - 120 && p.y < h.y + 6) {
+ h.hit = 1; s.light = Math.max(0, s.light - 14); s.shake = 8; s.hitFlash = 1;
  }
  return h.t < 1.6;
  }
  if (h.ph !== undefined && h.sp !== undefined) {
  /* pendulum blade sweeping the corridor */
- var a = Math.sin(s.t * h.sp + h.ph) * 1.15;
+ var a = Math.sin(s.machineT * h.sp + h.ph) * 1.15;
  h.x = E.W / 2 + Math.sin(a) * (E.W * 0.44);
  if (Math.abs(p.y - h.y) < 17 && Math.abs(p.x - h.x) < 20) {
- s.light = Math.max(0, s.light - 19); s.shake = 10; s.hitFlash = 1;
- p.y += 26; s.pendsHit = (s.pendsHit || 0) + 1;
- if (s.pendsHit > 3) { /* push the player out of the blade's arc */ s.pendsHit = 0; }
+ s.light = Math.max(0, s.light - 14); s.shake = 10; s.hitFlash = 1;
+ p.y += 26;
  }
  return true;
  }
  /* steam vent */
- var cyc = ((s.t + h.ph) % 4.2);
+ var cyc = ((s.machineT + h.ph) % 4.2);
  if (cyc > 3.0 && cyc < 3.9) {
  if (!h.vhit && Math.abs(p.x - h.x) < 26 && p.y < h.y + 6 && p.y > h.y - 132) {
- h.vhit = 1; s.light = Math.max(0, s.light - 21); s.shake = 8; s.hitFlash = 1;
+ h.vhit = 1; s.light = Math.max(0, s.light - 14); s.shake = 8; s.hitFlash = 1;
  }
  } else { h.vhit = 0; }
  return true;
@@ -144,8 +143,8 @@
 
  drawHaz: function (s) {
  var i;
- for (i = 0; i < s.hazards.length; i++) {
- var hz = s.hazards[i];
+ for (i = 0; i < s.pipeBursts.length; i++) {
+ var hz = s.pipeBursts[i];
  if (!hz.burst) continue;
  if (hz.t < 0.75) {
  var wa = 0.18 + 0.42 * Math.abs(Math.sin(s.t * 16));
@@ -162,7 +161,7 @@
  }
  for (i = 0; i < s.vents.length; i++) {
  var v = s.vents[i];
- var cyc = ((s.t + v.ph) % 4.2);
+ var cyc = ((s.machineT + v.ph) % 4.2);
  var warn = cyc > 2.4 && cyc <= 3.0;
  var blast = cyc > 3.0 && cyc < 3.9;
  ctx.fillStyle = '#2a2724';
