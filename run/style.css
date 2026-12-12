@@ -411,6 +411,7 @@ html,body{
 }
 body.landscape #rotate{display:flex}
 .rotate-inner{max-width:320px}
-.rotate-icon{font-size:44px;line-height:1;transform:rotate(90deg);margin-bottom:14px;opacity:.9}
+.rotate-icon{display:flex;justify-content:center;transform:rotate(90deg);margin-bottom:16px;opacity:.9}
+.rotate-icon svg{display:block}
 .rotate-line{font-size:19px;font-weight:800;margin-bottom:6px}
 .rotate-sub{font-size:13px;opacity:.7}
