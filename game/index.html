@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0e1526">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>طريق العرب</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game" aria-label="لعبة طريق العرب"></canvas>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden">
+    <button id="btn-pause" aria-label="توقف مؤقت">❚❚</button>
+    <button id="btn-sound" aria-label="الصوت">🔊</button>
+    <div class="hud-top">
+      <div class="hud-fuel">
+        <div class="hud-lbl">وقود</div>
+        <div class="bar"><i id="fuel-fill"></i></div>
+      </div>
+      <div class="hud-mid">
+        <div id="hud-city">القاهرة</div>
+        <div class="bar thin"><i id="dist-fill"></i></div>
+        <div id="hud-dist" class="hud-small">0 / 2400 م</div>
+      </div>
+      <div class="hud-score">
+        <div class="hud-lbl">نقاط</div>
+        <div id="hud-points">0</div>
+      </div>
+    </div>
+    <div id="mission" class="mission">
+      <span id="mission-coins">عملات 0/0</span>
+      <span id="mission-hits">حوادث 0/0</span>
+    </div>
+    <div id="hud-speed">0 <span>كم/س</span></div>
+    <div id="combo" class="hidden">×<b>0</b></div>
+  </div>
+
+  <!-- ============ Controls ============ -->
+  <div id="controls" class="hidden">
+    <button id="btn-left" class="ctrl" aria-label="يسار">◀</button>
+    <button id="btn-nitro" class="ctrl nitro" aria-label="نيترو">⚡</button>
+    <button id="btn-right" class="ctrl" aria-label="يمين">▶</button>
+  </div>
+
+  <!-- ============ Screens ============ -->
+  <div id="screens">
+
+    <!-- Menu -->
+    <section class="screen show" id="scr-menu">
+      <div class="brand">
+        <div class="brand-mark"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <h1>طريق العرب</h1>
+        <p>من القاهرة إلى كل عاصمة عربية</p>
+      </div>
+      <div class="stack">
+        <button class="btn primary" data-act="play">ابدأ الرحلة</button>
+        <div class="row">
+          <button class="btn" data-act="levels">المحطات</button>
+          <button class="btn" data-act="garage">السيارات</button>
+        </div>
+        <div class="row">
+          <button class="btn" data-act="scores">النتائج</button>
+          <button class="btn ghost" data-act="help">كيف تلعب؟</button>
+        </div>
+      </div>
+      <div class="quality" id="quality-row">
+        <span class="q-lbl">الجودة</span>
+        <button class="q-btn active" data-q="auto">تلقائي</button>
+        <button class="q-btn" data-q="high">عالي</button>
+        <button class="q-btn" data-q="fast">سريع</button>
+      </div>
+      <div class="menu-foot">
+        <span>أفضل: <b id="menu-best">0</b></span>
+        <span class="sep">•</span>
+        <span>نجوم: <b id="menu-stars">0</b></span>
+        <span class="sep">•</span>
+        <button id="btn-sound2" class="icon-btn" aria-label="الصوت">🔊</button>
+        <button id="btn-music" class="icon-btn" aria-label="الموسيقى">🎵</button>
+      </div>
+    </section>
+
+    <!-- Route / levels -->
+    <section class="screen" id="scr-levels">
+      <div class="sheet-head">
+        <h2>المحطات</h2>
+        <div class="wallet">★ <b id="levels-stars">0</b></div>
+      </div>
+      <div id="route-list" class="route-list"></div>
+      <div class="sheet-foot"><button class="btn ghost" data-act="back">رجوع</button></div>
+    </section>
+
+    <!-- Garage -->
+    <section class="screen" id="scr-garage">
+      <div class="sheet-head">
+        <h2>السيارات</h2>
+        <div class="wallet">★ <b id="garage-points">0</b></div>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-tab="cars">المعرض</button>
+        <button class="tab" data-tab="ups">الترقيات</button>
+      </div>
+      <div id="car-list" class="car-list"></div>
+      <div id="up-list" class="up-list hidden"></div>
+      <div class="sheet-foot"><button class="btn ghost" data-act="back">رجوع</button></div>
+    </section>
+
+    <!-- Scores -->
+    <section class="screen" id="scr-scores">
+      <div class="sheet-head">
+        <h2>النتائج</h2>
+        <div class="wallet">★ <b id="scores-best">0</b></div>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-board="local">على الجهاز</button>
+        <button class="tab" data-board="global">اللاعبون</button>
+      </div>
+      <div id="board-list" class="board-list"></div>
+      <div class="sheet-foot"><button class="btn ghost" data-act="back">رجوع</button></div>
+    </section>
+
+    <!-- Help -->
+    <section class="screen" id="scr-help">
+      <div class="sheet-head"><h2>كيف تلعب؟</h2></div>
+      <ul class="help-list">
+        <li><b>اسحب</b> إصبعك يمينًا ويسارًا لتوجيه السيارة، أو استخدم الأزرار الكبيرة أسفل الشاشة.</li>
+        <li>اجمع <b>الوقود</b> قبل أن ينتهي، واجمع <b>النقاط</b> الذهبية على الطريق.</li>
+        <li>تجنّب <b>السيارات</b> و<b>الحفر</b> و<b>أعمال الطريق</b>؛ الاصطدام يكلّفك سرعة ووقودًا.</li>
+        <li>كل محطة لها <b>مهمتان</b>: عدد العملات، وقيادة بلا حوادث كثيرة. أنجزهما لتحصل على 3 نجوم.</li>
+        <li>زر <b>⚡</b> يعطيك دفعة سريعة مقابل وقود. زر 🔊 للصوت و🎵 للموسيقى.</li>
+        <li>النقاط تُصرف في <b>سيارات</b> أفضل و<b>ترقيات</b> للمحرك والتحكم والخزان.</li>
+      </ul>
+      <div class="sheet-foot"><button class="btn primary" data-act="back">فهمت</button></div>
+    </section>
+
+    <!-- Pause -->
+    <section class="screen center" id="scr-pause">
+      <div class="card">
+        <h2>توقف مؤقت</h2>
+        <div class="stack">
+          <button class="btn primary" data-act="resume">متابعة</button>
+          <div class="row">
+            <button class="btn" data-act="garage">السيارات</button>
+            <button class="btn" data-act="toggle-music">🎵 الموسيقى</button>
+          </div>
+          <button class="btn ghost" data-act="quit">إنهاء الجولة</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Arrived -->
+    <section class="screen center" id="scr-arrive">
+      <div class="card">
+        <div class="arrive-badge">وصلت</div>
+        <h2 id="arrive-city">عمّان</h2>
+        <div id="arrive-stars" class="star-row">★★★</div>
+        <p id="arrive-sub" class="muted">أحسنت! المدينة التالية على الطريق</p>
+        <div id="arrive-missions" class="mission-list"></div>
+        <div class="stat-grid">
+          <div><span class="k">المكافأة</span><span class="v" id="arrive-bonus">+0</span></div>
+          <div><span class="k">النقاط</span><span class="v" id="arrive-points">0</span></div>
+          <div><span class="k">المسافة</span><span class="v" id="arrive-dist">0</span></div>
+        </div>
+        <div class="stack">
+          <button class="btn primary" data-act="next">المحطة التالية</button>
+          <button class="btn ghost" data-act="garage">تعديل السيارة</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Share -->
+    <section class="screen center" id="scr-share">
+      <div class="card">
+        <h2>شارك نتيجتك</h2>
+        <canvas id="share-canvas" width="600" height="800"></canvas>
+        <div class="stack">
+          <button class="btn primary" data-act="share-now">مشاركة</button>
+          <button class="btn" data-act="save-img">حفظ الصورة</button>
+          <button class="btn ghost" data-act="close-share">رجوع</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game over -->
+    <section class="screen center" id="scr-over">
+      <div class="card">
+        <div class="over-badge">انتهى الوقود</div>
+        <h2 id="over-title">جولة انتهت</h2>
+        <div class="big-score"><b id="over-score">0</b><span>نقطة</span></div>
+        <div class="stat-grid">
+          <div><span class="k">وصلت إلى</span><span class="v" id="over-city">القاهرة</span></div>
+          <div><span class="k">المسافة</span><span class="v" id="over-dist">0</span></div>
+          <div><span class="k">الأفضل</span><span class="v" id="over-best">0</span></div>
+        </div>
+        <div class="name-row">
+          <label for="player-name">اسمك</label>
+          <input id="player-name" type="text" maxlength="14" placeholder="سائق" autocomplete="off">
+        </div>
+        <div class="stack">
+          <button class="btn primary" data-act="save-score">سجّل النتيجة</button>
+          <button class="btn" data-act="share">شارك النتيجة</button>
+          <button class="btn ghost" data-act="retry">جولة جديدة</button>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div id="leg-banner" class="leg-banner"></div>
+  <div id="toast" class="toast"></div>
+  <div id="rotate-hint" class="rotate-hint">للأفضل، أدر الجوال رأسيًا</div>
+</div>
+<script src="game.js"></script>
+<script>
+  /* install as an app + work offline after the first visit */
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    window.addEventListener('load', function () {
+      /* a page that was already controlled can be upgraded in place: when the new
+         worker takes over we reload once so the first open after a deploy is the new build.
+         A brand-new visitor has no controller yet, so they are never reloaded. */
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloaded = false, pending = false;
+      function applyUpdate() {
+        if (reloaded) return;                       /* never loop */
+        if (window.ARAB_DRIVE_RUNNING) {            /* never swallow a run */
+          pending = true;
+          return;
+        }
+        reloaded = true;
+        location.reload();
+      }
+      if (hadController) {
+        navigator.serviceWorker.addEventListener('controllerchange', applyUpdate);
+        /* a deferred update waits here until the player is back on the menu */
+        window.addEventListener('arabdrive:idle', function () {
+          if (pending) applyUpdate();
+        });
+      }
+      navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>

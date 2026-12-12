@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mohamedbarakat22334455-cpu.github.io/books/sitemap.xml
