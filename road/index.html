@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>طريق العرب — رحلة العمر</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game" aria-label="طريق العرب — رحلة العمر"></canvas>
+  <canvas id="dash" aria-hidden="true"></canvas>
+
+  <!-- ================= شريط اللعب ================= -->
+  <div id="hud" class="hidden">
+    <div class="hud-panel">
+      <button id="btn-pause" aria-label="إيقاف">❚❚</button>
+      <div class="hud-mid">
+        <div class="hud-city"><b id="hud-city-name">القاهرة</b><span id="hud-next">← الإسكندرية</span></div>
+        <div class="bar"><i id="dist-fill"></i></div>
+        <div id="hud-dist" class="hud-small">0 / 2400 م</div>
+      </div>
+      <div class="hud-nums">
+        <div class="num"><span>فلوس</span><b id="hud-cash">0</b></div>
+        <div class="num"><span>نقاط</span><b id="hud-points">0</b></div>
+      </div>
+    </div>
+    <div class="hud-chips">
+      <div class="chip chal" id="hud-challenge"><span id="chal-label">التحدي</span><b id="chal-value">—</b></div>
+    </div>
+    <div id="combo" class="hidden">×<b>0</b></div>
+  </div>
+
+  <!-- ================= أزرار التحكم ================= -->
+  <div id="controls" class="hidden">
+    <button id="btn-left" class="ctrl" aria-label="يسار">◀</button>
+    <button id="btn-right" class="ctrl" aria-label="يمين">▶</button>
+    <button id="btn-nitro" class="ctrl nitro" aria-label="نيترو"><b>نيترو</b></button>
+  </div>
+
+  <!-- ================= الوصول لمدينة ================= -->
+  <div id="arrive" class="arrive">
+    <div class="arrive-inner">
+      <div class="arrive-kicker">وصلت</div>
+      <h2 id="arrive-city">القاهرة!</h2>
+      <div id="arrive-reward" class="arrive-reward">+1000 نقطة <span>+نجمة</span></div>
+      <div id="arrive-beat" class="arrive-beat"></div>
+      <div id="arrive-story" class="arrive-story">المستشفى في القصر العيني مستني الدوا</div>
+      <div id="arrive-reaction" class="arrive-reaction">الناس استقبلوك بالزغاريد!</div>
+      <div id="arrive-voice" class="arrive-voice"></div>
+      <div id="arrive-next" class="arrive-next">الجاي: الإسكندرية</div>
+      <button class="arrive-go" data-act="continue">كمل</button>
+    </div>
+  </div>
+
+  <div id="prologue" class="prologue"></div>
+
+  <!-- ================= الشاشات ================= -->
+  <div id="screens">
+
+    <!-- القائمة -->
+    <section class="screen show" id="scr-menu">
+      <div class="brand">
+        <div class="brand-road"><span></span><span></span><span></span></div>
+        <h1>طريق العرب</h1>
+        <p class="sub">رحلة العمر</p>
+        <p class="tag">شاحنة فيها أكل ودوا، من القاهرة للرباط، وناس مستنية في كل مدينة</p>
+      </div>
+      <div class="stack">
+        <button class="btn primary" data-act="play">ابدأ الرحلة</button>
+        <div class="row">
+          <button class="btn" data-act="levels">المحطات</button>
+          <button class="btn" data-act="garage">العربيات</button>
+        </div>
+        <div class="row">
+          <button class="btn" data-act="scores">النتائج</button>
+          <button class="btn ghost" data-act="help">كيف تلعب؟</button>
+        </div>
+      </div>
+      <div class="quality" id="quality-row">
+        <span class="q-lbl">الجودة</span>
+        <button class="q-btn" data-q="auto">تلقائي</button>
+        <button class="q-btn" data-q="high">عالي</button>
+        <button class="q-btn" data-q="fast">سريع</button>
+      </div>
+      <div class="menu-foot">
+        <span>المحفظة <b id="menu-wallet">0</b></span>
+        <span class="sep">•</span>
+        <span>أفضل <b id="menu-best">0</b></span>
+        <span class="sep">•</span>
+        <span>نجوم <b id="menu-stars">0/48</b></span>
+        <button id="btn-sound2" class="icon-btn" aria-label="الصوت">صوت</button>
+        <button id="btn-music" class="icon-btn" aria-label="الموسيقى">موسيقى</button>
+      </div>
+    </section>
+
+    <!-- المحطات -->
+    <section class="screen" id="scr-levels">
+      <div class="sheet-head">
+        <h2>المحطات</h2>
+        <div class="wallet">★ <b id="levels-stars">0</b></div>
+      </div>
+      <div id="route-list" class="route-list"></div>
+      <div class="sheet-foot"><button class="btn ghost" data-act="back">رجوع</button></div>
+    </section>
+
+    <!-- العربيات -->
+    <section class="screen" id="scr-garage">
+      <div class="sheet-head">
+        <h2>العربيات</h2>
+        <div class="wallet">فلوس <b id="garage-wallet">0</b></div>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-tab="cars">المعرض</button>
+        <button class="tab" data-tab="ups">الترقيات</button>
+      </div>
+      <div id="car-list" class="car-list"></div>
+      <div id="up-list" class="up-list hidden"></div>
+      <div class="sheet-foot"><button class="btn ghost" data-act="back">رجوع</button></div>
+    </section>
+
+    <!-- النتائج -->
+    <section class="screen" id="scr-scores">
+      <div class="sheet-head">
+        <h2>النتائج</h2>
+        <div class="wallet">أفضل <b id="scores-best">0</b></div>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-board="local">على الجهاز</button>
+        <button class="tab" data-board="global">اللاعبون</button>
+      </div>
+      <div id="board-list" class="board-list"></div>
+      <div class="sheet-foot"><button class="btn ghost" data-act="back">رجوع</button></div>
+    </section>
+
+    <!-- كيف تلعب -->
+    <section class="screen" id="scr-help">
+      <div class="sheet-head"><h2>كيف تلعب؟</h2></div>
+      <ul class="help-list">
+        <li>إنت قاعد <b>جوه العربية</b>. اسحب إصبعك يمين وشمال في أي حتة من الشاشة، أو استخدم الزرارين.</li>
+        <li>اجمع <b>الفلوس</b> و<b>الوقود</b>. الخبط بياخد من فلوس الجولة وسرعتك ووقودك.</li>
+        <li>كل مدينة ليها <b>تحدي</b> و<b>طقس</b> و<b>راديو</b> مختلف. الطقس بيأثر على التحكم.</li>
+        <li>أول ما تعدّي مسافة المدينة، الجولة بتقولك <b>وصلت</b> وتكمل على المدينة اللي بعدها على طول.</li>
+        <li>فلوس الجولة بتتضاف للمحفظة <b>لما الجولة تخلص</b>، والمحفظة عمرها ما بتنقص بالخبط.</li>
+        <li>النجوم: نجمة للوصول، نجمة للتحدي، نجمة للقيادة الهادية. بالنجوم تفتح المدن اللي بعدها.</li>
+      </ul>
+      <div class="sheet-foot"><button class="btn primary" data-act="back">فهمت</button></div>
+    </section>
+
+    <!-- التوقف -->
+    <section class="screen center" id="scr-pause">
+      <div class="card pause-card">
+        <h2>توقف مؤقت</h2>
+        <div class="stat-grid pause-stats">
+          <div><span class="k">نقاط</span><span class="v" id="pause-points">0</span></div>
+          <div><span class="k">فلوس</span><span class="v" id="pause-cash">0</span></div>
+          <div><span class="k">المدينة</span><span class="v" id="pause-city">—</span></div>
+        </div>
+        <div class="stack">
+          <button class="btn primary" data-act="resume">كمل</button>
+          <button class="btn" data-act="restart">ابدأ من الأول</button>
+          <button class="btn" data-act="menu">ارجع للقايمة الرئيسية</button>
+          <button class="btn ghost" data-act="mute" id="pause-mute">اقفل الصوت</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- نهاية الجولة -->
+    <section class="screen center" id="scr-over">
+      <div class="card">
+        <div class="over-badge" id="over-badge">انتهى الوقود</div>
+        <h2 id="over-title">الجولة خلصت</h2>
+        <div class="big-score"><b id="over-score">0</b><span>نقطة</span></div>
+        <div class="stat-grid">
+          <div><span class="k" id="over-city-k">وصلت لـ</span><span class="v" id="over-city">القاهرة</span></div>
+          <div><span class="k" id="over-dist-k">المسافة</span><span class="v" id="over-dist">0</span></div>
+          <div><span class="k">فلوس الجولة</span><span class="v" id="over-cash">0</span></div>
+        </div>
+        <p class="wallet-note" id="over-wallet-note">اتضافت للمحفظة</p>
+        <div class="name-row">
+          <label for="player-name">اسمك</label>
+          <input id="player-name" type="text" maxlength="14" placeholder="سائق" autocomplete="off">
+        </div>
+        <div id="name-chips" class="name-chips"></div>
+        <div class="stack">
+          <button class="btn primary" data-act="save-score">سجّل النتيجة</button>
+          <div class="row">
+            <button class="btn" data-act="retry">جولة تانية</button>
+            <button class="btn ghost" data-act="menu">القايمة</button>
+          </div>
+        </div>
+        <div id="over-board" class="mini-board"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <div id="leg-banner" class="leg-banner"></div>
+  <div id="toast" class="toast"></div>
+</div>
+<script src="js/data.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/road.js"></script>
+<script src="js/cockpit.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  /* التثبيت والتحديث من غير ما نقطع جولة */
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    window.addEventListener('load', function () {
+      var hadController = !!navigator.serviceWorker.controller;
+      var reloaded = false, pending = false;
+      function applyUpdate() {
+        if (reloaded) return;
+        if (window.ARAB_DRIVE_RUNNING) { pending = true; return; }
+        reloaded = true;
+        location.reload();
+      }
+      if (hadController) {
+        navigator.serviceWorker.addEventListener('controllerchange', applyUpdate);
+        window.addEventListener('arabdrive:idle', function () { if (pending) applyUpdate(); });
+      }
+      navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () {});
+    });
+  }
+</script>
+</body>
+</html>
