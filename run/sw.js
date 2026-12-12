@@ -3,8 +3,9 @@
    the phone is online, with the cached shell as the offline fallback.
    Everything else is cache-first (the whole game is a fixed set of files). */
 
-const VERSION = 'v2.2.0';
-const CACHE = 'run-ya-wahsh-' + VERSION;
+const VERSION = 'v2.2.1';
+const PREFIX = 'run-ya-wahsh-';
+const CACHE = PREFIX + VERSION;
 
 const SHELL = [
   './',
@@ -24,11 +25,12 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
+  /* only ever our own caches. This origin holds other apps, and a worker that
+     clears everything on activate takes them out with it. */
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(
-        keys.filter((k) => k.indexOf('run-ya-wahsh-') === 0 && k !== CACHE).map((k) => caches.delete(k))
-      ))
+      .then((keys) => Promise.all(keys.map((k) =>
+        (k.indexOf(PREFIX) === 0 && k !== CACHE) ? caches.delete(k) : null)))
       .then(() => self.clients.claim())
   );
 });

@@ -2135,7 +2135,9 @@
       const onPause = (e) => {
         if (e.cancelable) e.preventDefault();
         e.stopPropagation();
-        if (G.mode === 'run' && !G.paused) { G.paused = true; showHint('واقف — دوس تكمل', 99); }
+        if (G.mode !== 'run') return;
+        if (G.paused) { G.paused = false; showHint('', 0); }
+        else { G.paused = true; showHint('واقف — دوس تكمل', 99); }
       };
       pauseBtn.addEventListener('touchstart', onPause, { passive: false });
       pauseBtn.addEventListener('mousedown', onPause);
@@ -2525,13 +2527,14 @@
 
   /* --------------------------------------------------------- read-only debug */
   window.__RUN = {
-    version: '2.0.0',
+    version: '2.2.1',   /* keep in step with sw.js VERSION */
     state() {
       const p = G.player;
       return {
         mode: G.mode, t: +G.time.toFixed(2), speed: +G.speed.toFixed(1),
         gap: +G.gap.toFixed(3), coins: G.coins, meters: +G.meters.toFixed(1),
         scroll: Math.round(G.scroll), introT: +G.introT.toFixed(2),
+        paused: G.paused,
         player: {
           x: T.runnerX, feetY: +(GROUND - p.y).toFixed(1), y: +p.y.toFixed(1),
           grounded: p.grounded, sliding: p.sliding > 0, state: p.state,
