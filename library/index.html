@@ -103,16 +103,22 @@ footer{border-color:#22322b;color:#7d9189}
 "use strict";
 var API="https://barakat11.pythonanywhere.com/api/catalog";
 var SNAP="/data/catalog.json";
-var KEY="lib.v1";
+var KEY="lib.v2";
 var D=null, state={q:"",stage:"",subj:""};
 var $=function(id){return document.getElementById(id)};
+var STG={g1:"الصف الأول الثانوي",g2:"الصف الثاني الثانوي",bac2:"الثاني بكالوريا",g3:"الصف الثالث الثانوي",
+         other:"من غير صف",first:"الصف الأول الثانوي",second:"الصف الثاني الثانوي",bac:"الثاني بكالوريا",third:"الصف الثالث الثانوي"};
+var ORDER=["g1","g2","bac2","g3","other"];
+var NOSUBJ="من غير مادة محددة";
 
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function num(n){try{return Number(n).toLocaleString("ar-EG")}catch(e){return String(n)}}
 function when(s){
   if(!s) return "";
-  var d=new Date(String(s).replace(" ","T"));
+  var v=String(s).replace(" ","T");
+  if(/^\d{4}-\d{2}-\d{2}T[\d:]+$/.test(v)) v+="Z";   // API sends UTC without a marker
+  var d=new Date(v);
   if(isNaN(d.getTime())) return String(s).slice(0,16).replace("T"," ");
   try{return d.toLocaleString("ar-EG",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}
   catch(e){return d.toISOString().slice(0,16).replace("T"," ")}
@@ -123,6 +129,9 @@ function norm(s){
    .replace(/\u0629/g,"\u0647").replace(/\u0624/g,"\u0648").replace(/\u0626/g,"\u064A")
    .replace(/[^\p{L}\p{N}\s]+/gu," ").replace(/\s+/g," ").trim().toLowerCase();
 }
+function stageOf(b){return b.stc||"other"}
+function stageName(b){return STG[b.stc]||b.st||STG.other}
+function gkey(b){return (b.sc||"x")+"|"+(b.stc||"other")}
 
 function cacheRead(){
   try{var c=JSON.parse(localStorage.getItem(KEY)||"null");
@@ -142,9 +151,8 @@ function timeoutFetch(url,ms){
   });
 }
 function ok(d){return d&&Array.isArray(d.books)&&d.books.length>0}
-
 function loadLive(){
-  return timeoutFetch(API,7000).then(function(r){return r.json()}).then(function(d){
+  return timeoutFetch(API,8000).then(function(r){return r.json()}).then(function(d){
     if(!ok(d)) throw new Error("bad body");
     return {d:d,live:true};
   }).catch(function(){ return timeoutFetch(SNAP,9000).then(function(r){return r.json()}).then(function(d){
@@ -153,51 +161,43 @@ function loadLive(){
   }).catch(function(){ return null; });
   });
 }
-
 function boot(){
   var c=cacheRead();
-  if(c){ D=c.d; D._live=c.live; D._cached=true; render(); }
+  if(c){ D=c.d; D._live=c.live; render(); }
   loadLive().then(function(res){
-    if(!res){ if(!D){ fail(); } return; }
+    if(!res){ if(!D) fail(); return; }
     var same = D && String(D.updated)===String(res.d.updated) && D._live===res.live;
     if(!same){ D=res.d; D._live=res.live; cacheWrite(res.d,res.live); render(); }
   });
 }
-
 function fail(){
   $("meta").textContent="";
   $("view").innerHTML='<p class="empty">المكتبة مش راضية تحمّل دلوقتي. جرّب تحدّث الصفحة، أو افتح البوت على تليجرام: '+
     '<a href="https://t.me/mozakratonline_bot">@mozakratonline_bot</a>.</p>';
 }
 
-function stages(){
-  var seen={},out=[];
+function groups(){
+  var map={}, order=[];
   D.books.forEach(function(b){
-    var k=b.stc||b.st||"";
-    if(!k) return;
-    if(!seen[k]){seen[k]=1;out.push({k:k,n:b.st||k})}
+    var k=gkey(b);
+    if(!map[k]){map[k]={k:k,sc:b.sc||"",stc:b.stc||"other",names:{},c:0};order.push(k)}
+    var g=map[k]; g.c++;
+    var nm=(b.s||"").trim();
+    if(nm) g.names[nm]=(g.names[nm]||0)+1;
   });
-  return out;
+  return order.map(function(k){
+    var g=map[k], best="", bn=0;
+    Object.keys(g.names).forEach(function(n){ if(g.names[n]>bn){bn=g.names[n];best=n} });
+    g.n=best||NOSUBJ;
+    g.stl=STG[g.stc]||STG.other;
+    return g;
+  });
 }
-
-function subjList(){
-  var map={};
-  D.books.forEach(function(b){
-    var k=b.sc||b.s||"?";
-    if(!map[k]) map[k]={k:k,n:b.s||"من غير مادة",st:b.st||"",stc:b.stc||"",c:0};
-    map[k].c++;
+function sortRows(rows){
+  return rows.sort(function(a,b){
+    var an=(a.n===NOSUBJ?"\uffff":a.n), bn=(b.n===NOSUBJ?"\uffff":b.n);
+    return an.localeCompare(bn,"ar");
   });
-  var arr=Object.keys(map).map(function(k){return map[k]});
-  var so={first:1,second:2,bac:3,third:4};
-  var rank={}; D.books.forEach(function(b,i){
-    var k=b.sc||b.s||"?"; if(rank[k]===undefined) rank[k]=i;
-  });
-  arr.sort(function(a,b){
-    var sa=so[a.stc]||9, sb=so[b.stc]||9;
-    if(sa!==sb) return sa-sb;
-    return (rank[a.k]||0)-(rank[b.k]||0);
-  });
-  return arr;
 }
 
 function bookRow(b){
@@ -206,27 +206,24 @@ function bookRow(b){
   var meta=[];
   if(b.st) meta.push(esc(b.st));
   if(b.p) meta.push(num(b.p)+" صفحة");
+  if(!meta.length) meta.push("من غير صف");
   var acts=[];
-  if(b.pdf){
-    acts.push('<a class="btn" href="'+esc(b.pdf)+'" target="_blank" rel="noopener">تحميل PDF</a>');
-  }
-  if(b.src!=="extras" && b.id && /^[a-z0-9-]+$/i.test(b.id)){
+  if(b.pdf) acts.push('<a class="btn" href="'+esc(b.pdf)+'" target="_blank" rel="noopener">تحميل PDF</a>');
+  if(b.src!=="extras" && b.id && /^[a-z0-9-]+$/i.test(b.id))
     acts.push('<a class="btn alt" href="/books/book/'+esc(b.id)+'.html">اقرا جوه الموقع</a>');
-  }
-  if(b.tg){
-    acts.push('<a class="btn tg" href="'+esc(b.tg)+'" target="_blank" rel="noopener">ابعتهولي على تليجرام</a>');
-  }
-  var off = (!b.pdf && !b.tg) ? '<p class="off">الكتاب ده مش متاح للتحميل من الموقع. اطلبه من البوت على تليجرام وهتلاقيه.</p>' : "";
-  var offTg = (b.src==="extras" && !b.pdf && b.tg) ? '<p class="off">الكتاب ده على تليجرام، مش ملف على سيرفر — اللينك بيفتح البوت ويبعتهولك.</p>' : "";
+  if(b.tg && !b.pdf) acts.push('<a class="btn tg" href="'+esc(b.tg)+'" target="_blank" rel="noopener">ابعتهولي على تليجرام</a>');
+  var note="";
+  if(!b.pdf && b.tg) note='<p class="off">'+(b.src==="extras"
+      ?"الكتاب ده على تليجرام، مش ملف على سيرفر — اللينك بيفتح البوت ويبعتهولك في الشات."
+      :"مفيش لينك تحميل مباشر للكتاب ده — اللينك بيفتح البوت ويبعتهولك في الشات.")+'</p>';
+  else if(!b.pdf && !b.tg) note='<p class="off">الكتاب ده مش متاح للتحميل من الموقع. اطلبه من البوت على تليجرام.</p>';
   return '<div class="book"><p class="t">'+t+chip+'</p>'+
     (meta.length?'<p class="m">'+meta.join(" · ")+'</p>':"")+
-    (acts.length?'<div class="acts">'+acts.join("")+'</div>':"")+ off + offTg +'</div>';
+    (acts.length?'<div class="acts">'+acts.join("")+'</div>':"")+note+'</div>';
 }
 
 function render(){
-  var books=D.books;
-  var live = D._live;
-  var w=when(D.updated);
+  var books=D.books, live=D._live, w=when(D.updated);
   $("meta").textContent = num(D.count||books.length)+" كتاب · "+
     (live?"محدّثة من البوت":"نسخة محفوظة")+(w?" · آخر تحديث "+w:"");
   var n=$("notice");
@@ -234,22 +231,23 @@ function render(){
   else{
     n.hidden=false;
     n.innerHTML="<b>الكتالوج المباشر مش متوصل لسه.</b> اللي بتشوفه دلوقتي نسخة محفوظة من مكتبة الوزارة، "+
-      "والكتب الجديدة اللي بتنزل على القناة مش هتظهر فيه. أول ما الاتصال يتظبط الصفحة هتتحدّث لوحدها.";
+      "والكتب اللي بتنزل على القناة مش موجودة فيها. أول ما الاتصال يرجع الصفحة هتتحدّث لوحدها.";
   }
-  // stage chips
-  var st=stages(), chips='<button class="chip" data-stage="" aria-pressed="'+(state.stage===""?"true":"false")+'">كل الصفوف</button>';
-  st.forEach(function(s){
-    chips+='<button class="chip" data-stage="'+esc(s.k)+'" aria-pressed="'+(state.stage===s.k?"true":"false")+'">'+esc(s.n)+'</button>';
+
+  var present={}; books.forEach(function(b){present[stageOf(b)]=1});
+  var chips='<button class="chip" data-stage="" aria-pressed="'+(state.stage===""?"true":"false")+'">كل الصفوف</button>';
+  ORDER.forEach(function(k){
+    if(!present[k]) return;
+    chips+='<button class="chip" data-stage="'+esc(k)+'" aria-pressed="'+(state.stage===k?"true":"false")+'">'+esc(STG[k])+'</button>';
   });
   $("stages").innerHTML=chips;
 
-  var q=norm(state.q);
-  var view=$("view"), html="";
+  var view=$("view"), html="", q=norm(state.q);
 
   if(q){
     var hits=books.filter(function(b){
-      if(state.stage && (b.stc||"")!==state.stage) return false;
-      return norm((b.t||"")+" "+(b.s||"")).indexOf(q)>=0;
+      if(state.stage && stageOf(b)!==state.stage) return false;
+      return norm((b.t||"")+" "+(b.s||"")+" "+stageName(b)).indexOf(q)>=0;
     });
     html='<h2>'+num(hits.length)+' نتيجة</h2>';
     if(!hits.length) html+='<p class="empty">مفيش كتاب بالاسم ده. جرّب كلمة أقصر، أو دوّر بالمادة.</p>';
@@ -258,42 +256,40 @@ function render(){
   }
 
   if(state.subj){
-    var list=books.filter(function(b){return (b.sc||b.s)===state.subj});
-    var name=(list[0]&&list[0].s)||"";
+    var list=books.filter(function(b){return gkey(b)===state.subj});
+    var g=groups().filter(function(x){return x.k===state.subj})[0];
     html='<p class="backrow"><button class="back" data-back="1">← كل المواد</button></p>'+
-      '<h2>'+esc(name)+' · '+num(list.length)+' كتاب</h2>';
-    html+=list.map(bookRow).join("");
+      '<h2>'+esc(g?g.n:"")+' · '+num(list.length)+' كتاب'+(g?' · '+esc(g.stl):'')+'</h2>'+
+      list.map(bookRow).join("");
     view.innerHTML=html; return;
   }
 
-  var subs=subjList().filter(function(s){
-    if(!state.stage) return true;
-    var b=D.books.find(function(x){return (x.sc||x.s)===s.k});
-    return b && (b.stc||"")===state.stage;
+  var all=groups().filter(function(g){return !state.stage || g.stc===state.stage});
+  ORDER.forEach(function(k){
+    var rows=all.filter(function(g){return g.stc===k});
+    if(!rows.length) return;
+    sortRows(rows);
+    html+='<h2>'+esc(STG[k]||STG.other)+' · '+num(rows.length)+' مادة</h2><ul class="list">';
+    html+=rows.map(function(g){
+      return '<li><button class="sub" data-subj="'+esc(g.k)+'"><span class="n">'+esc(g.n)+
+        '</span><span class="c">'+num(g.c)+' كتاب</span></button></li>';
+    }).join("");
+    html+="</ul>";
   });
-  html='<h2>'+num(subs.length)+' مادة</h2><ul class="list">';
-  html+=subs.map(function(s){
-    return '<li><button class="sub" data-subj="'+esc(s.k)+'"><span><span class="n">'+esc(s.n)+
-      '</span><span class="st">'+esc(s.st)+'</span></span><span class="c">'+num(s.c)+' كتاب</span></button></li>';
-  }).join("");
-  html+="</ul>";
-  if(!subs.length) html+='<p class="empty">مفيش مواد في الصف ده.</p>';
+  if(!html) html='<p class="empty">مفيش مواد في الصف ده.</p>';
   view.innerHTML=html;
 }
 
 function setHash(){
-  var h="";
-  if(state.subj) h="s="+encodeURIComponent(state.subj);
-  if(history.replaceState) history.replaceState(null,"",h?"#"+h:location.pathname);
+  var h=state.subj?"#s="+encodeURIComponent(state.subj):"";
+  if(history.replaceState) history.replaceState(null,"",h||location.pathname);
 }
 function fromHash(){
   var m=/^#s=(.+)$/.exec(location.hash||"");
-  state.subj = m?decodeURIComponent(m[1]):"";
+  state.subj=m?decodeURIComponent(m[1]):"";
 }
 
-$("q").addEventListener("input",function(e){
-  state.q=e.target.value||""; state.subj=""; render();
-});
+$("q").addEventListener("input",function(e){ state.q=e.target.value||""; state.subj=""; render(); });
 $("stages").addEventListener("click",function(e){
   var b=e.target.closest("button[data-stage]"); if(!b) return;
   state.stage=b.getAttribute("data-stage"); state.subj=""; render();
