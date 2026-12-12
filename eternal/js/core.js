@@ -17,30 +17,34 @@
   E.ease = function (t) { return t * t * (3 - 2 * t); };
   E.now = function () { return performance.now(); };
 
-  /* ---------- canvas sizing: fixed 390 logical width, height follows device ---------- */
+  /* A landscape screen renders only the rotate card. The running scene is
+     kept at its last portrait dimensions until the device is upright again. */
+  E.landscape = false;
+  function backCanvas(cw, ch) {
+    E.dpr = Math.min(window.devicePixelRatio || 1, 2) * E.quality;
+    cv.width = Math.round(cw * E.dpr);
+    cv.height = Math.round(ch * E.dpr);
+  }
   E.resize = function () {
     var cw = cv.clientWidth || window.innerWidth;
     var ch = cv.clientHeight || window.innerHeight;
-    E.dpr = Math.min(window.devicePixelRatio || 1, 2) * E.quality;
-    cv.width = Math.round(cw * E.dpr);
-    cv.height = Math.round(ch * E.dpr);
-    E.scale = cw / E.W;
-    E.H = ch / E.scale;
-    E.viewH = E.H;
-    if (E.scene && E.scene.resize) E.scene.resize();
+    var wide = cw > ch;
+    var newH = ch / (cw / E.W);
+    if (wide !== E.landscape || (!wide && E.scale && Math.abs(newH - E.H) > 0.5)) clearPointer();
+    E.landscape = wide;
+    E.paintVersion = (E.paintVersion || 0) + 1;
+    backCanvas(cw, ch);
+    E.screenW = cw; E.screenH = ch;
+    var mute = document.getElementById('mute');
+    E.controlTop = mute ? mute.offsetTop : 10;
+    if (!wide) {
+      E.scale = cw / E.W;
+      E.H = E.viewH = newH;
+      if (E.scene && E.scene.resize) E.scene.resize();
+    }
+    syncAudio();
   };
-  /* re-back the canvas at a new device pixel ratio without touching the layout
-     or the scene state (used by the quality watchdog, mid-play) */
-  E.rebacking = function () {
-    var cw = cv.clientWidth || window.innerWidth;
-    var ch = cv.clientHeight || window.innerHeight;
-    E.dpr = Math.min(window.devicePixelRatio || 1, 2) * E.quality;
-    cv.width = Math.round(cw * E.dpr);
-    cv.height = Math.round(ch * E.dpr);
-    E.scale = cw / E.W;
-    E.H = ch / E.scale;
-    E.viewH = E.H;
-  };
+  E.rebacking = function () { backCanvas(E.screenW, E.screenH); };
   E.begin = function () {
     ctx.setTransform(E.dpr * E.scale, 0, 0, E.dpr * E.scale, 0, 0);
   };
@@ -77,6 +81,26 @@
     down: false, ox: 0, oy: 0, x: 0, y: 0, dx: 0, dy: 0, mag: 0, t0: 0, moved: 0, id: null
   });
   var listeners = [];
+  var overlayPress = 0;
+  function clearPointer() {
+    var wasDown = I.down && !overlayPress;
+    I.down = false; I.id = null; I.dx = I.dy = I.mag = 0;
+    overlayPress = 0;
+    if (wasDown) emit('u', I.x, I.y);
+  }
+  function syncAudio() {
+    if (E.snd && E.snd.hold) E.snd.hold(E.landscape || !!E.overlay);
+  }
+  E.overlay = null;
+  E.setOverlay = function (name) {
+    clearPointer();
+    E.overlay = name ? E.scenes[name] : null;
+    E.paintVersion = (E.paintVersion || 0) + 1;
+    syncAudio();
+  };
+  E.pauseAvailable = function () {
+    return /^era[1-7]$/.test(E.sceneName) || E.sceneName === 'boss' || E.sceneName === 'transition';
+  };
   E.onPointerDown = function (fn) { listeners.push({ d: fn }); };
   E.onPointerMove = function (fn) { listeners.push({ m: fn }); };
   E.onPointerUp = function (fn) { listeners.push({ u: fn }); };
@@ -92,13 +116,14 @@
   }
   cv.addEventListener('pointerdown', function (ev) {
     ev.preventDefault();
-    if (I.id !== null) return;
+    if (I.id !== null || E.landscape) return;
     var p = local(ev);
     I.id = ev.pointerId; I.down = true;
     I.ox = I.x = p.x; I.oy = I.y = p.y;
     I.dx = I.dy = 0; I.mag = 0; I.moved = 0; I.t0 = E.now();
     if (cv.setPointerCapture) { try { cv.setPointerCapture(ev.pointerId); } catch (e) {} }
-    emit('d', p.x, p.y);
+    overlayPress = E.overlay ? 2 : (E.pauseAvailable() && E.pauseHit && E.pauseHit(p.x, p.y) ? 1 : 0);
+    if (!overlayPress) emit('d', p.x, p.y);
   }, { passive: false });
   cv.addEventListener('pointermove', function (ev) {
     if (!I.down || ev.pointerId !== I.id) return;
@@ -109,20 +134,30 @@
     I.moved = Math.max(I.moved, m);
     var maxR = 52;
     if (m > maxR) { var k = maxR / m; dx *= k; dy *= k; m = maxR; }
-    I.x = p.x; I.y = p.y; I.dx = dx; I.dy = dy; I.mag = m / maxR;
+    I.x = p.x; I.y = p.y;
+    if (overlayPress) return;
+    I.dx = dx; I.dy = dy; I.mag = m / maxR;
     emit('m', p.x, p.y);
   }, { passive: false });
   function up(ev) {
     if (!I.down || (ev && ev.pointerId !== I.id)) return;
     var quick = E.now() - I.t0 < 260 && I.moved < 14;
-    var px = I.x, py = I.y;
+    var p = local(ev), px = p.x, py = p.y;
+    quick = quick && E.dist(px, py, I.ox, I.oy) < 14;
+    if (overlayPress) {
+      var press = overlayPress;
+      clearPointer();
+      if (quick && press === 1 && E.pauseHit(px, py)) E.setOverlay('pause');
+      if (quick && press === 2 && E.overlay && E.overlay.tap) E.overlay.tap(px, py);
+      return;
+    }
     I.down = false; I.id = null; I.dx = I.dy = 0; I.mag = 0;
     emit('u', px, py);
     if (quick) emit('t', px, py);
   }
   cv.addEventListener('pointerup', function (ev) { ev.preventDefault(); up(ev); }, { passive: false });
-  cv.addEventListener('pointercancel', function (ev) { up(ev); }, { passive: false });
-  window.addEventListener('blur', function () { I.down = false; I.id = null; I.dx = I.dy = 0; I.mag = 0; });
+  cv.addEventListener('pointercancel', function (ev) { if (ev.pointerId === I.id) clearPointer(); }, { passive: false });
+  window.addEventListener('blur', clearPointer);
 
   /* ---------- scene manager ---------- */
   E.scenes = {};
@@ -131,6 +166,7 @@
   E.go = function (name, arg) {
     var s = E.scenes[name];
     if (!s) return;
+    if (E.overlay) E.setOverlay(null);
     listeners = [];
     E.scene = s; E.sceneName = name;
     if (s.enter) s.enter(arg || {});
@@ -147,7 +183,7 @@
     last = t;
     if (dt > 1 / 25) dt = 1 / 25;       // clamp: stable on slow devices
     // if the device cannot hold ~42fps at full resolution, drop the render scale once
-    if (raw > 0 && raw < 0.5 && E.time > 1.2 && E.quality > 0.7) {
+    if (!E.landscape && !E.overlay && raw > 0 && raw < 0.5 && E.time > 1.2 && E.quality > 0.7) {
       ftimes.push(raw);
       if (ftimes.length > 28) {
         ftimes.sort(function (a, b) { return a - b; });
@@ -156,11 +192,23 @@
       }
     }
     if (dt < 0) dt = 0;
-    E.time += dt;
-    E.begin();
-    if (E.scene) {
-      if (E.scene.update) E.scene.update(dt);
-      if (E.scene.draw) E.scene.draw(ctx);
+    if (E.landscape) {
+      if (E.scenes.rotate && E.scenes.rotate.paintVersion !== E.paintVersion) {
+        E.scenes.rotate.draw(); E.scenes.rotate.paintVersion = E.paintVersion;
+      }
+    } else if (E.scene) {
+      E.begin();
+      if (!E.overlay) {
+        E.time += dt;
+        if (E.scene.update) E.scene.update(dt);
+      }
+      // Some older scenes also advance decorative effects while drawing.
+      // Paint once on pause, then keep the composited frame until a resize.
+      if (!E.overlay || E.overlay.paintVersion !== E.paintVersion) {
+        if (E.scene.draw) E.scene.draw(ctx);
+        if (E.pauseAvailable() && E.drawPauseControl) E.drawPauseControl();
+        if (E.overlay) { E.overlay.draw(); E.overlay.paintVersion = E.paintVersion; }
+      }
     }
     requestAnimationFrame(frame);
   }

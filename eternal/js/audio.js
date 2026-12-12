@@ -4,7 +4,7 @@
   var E = window.E;
   var AC = window.AudioContext || window.webkitAudioContext;
   var ac = null, master = null, noiseBuf = null, bed = null, sched = null;
-  var muted = false;
+  var muted = false, held = false;
   try { muted = localStorage.getItem('eternal.mute') === '1'; } catch (e) {}
 
   var S = (E.snd = {});
@@ -17,7 +17,7 @@
     try {
       ac = new AC();
       master = ac.createGain();
-      master.gain.value = muted ? 0 : 0.8;
+      master.gain.value = muted || held ? 0 : 0.8;
       master.connect(ac.destination);
       noiseBuf = ac.createBuffer(1, Math.floor(ac.sampleRate * 2), ac.sampleRate);
       var d = noiseBuf.getChannelData(0);
@@ -201,8 +201,12 @@
   S.mute = function (v) {
     muted = v === undefined ? !muted : !!v;
     try { localStorage.setItem('eternal.mute', muted ? '1' : '0'); } catch (e) {}
-    if (master) master.gain.setTargetAtTime(muted ? 0 : 0.8, now(), 0.05);
+    if (master) master.gain.setTargetAtTime(muted || held ? 0 : 0.8, now(), 0.05);
     return muted;
+  };
+  S.hold = function (value) {
+    held = value;
+    if (master) master.gain.setTargetAtTime(muted || held ? 0 : 0.8, now(), 0.05);
   };
   S.isMuted = function () { return muted; };
   S.init = ensure;

@@ -13,7 +13,7 @@ html, body {
 
 #mute {
   position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px;
-  width: 38px; height: 38px; border-radius: 19px; z-index: 5;
+  width: 44px; height: 44px; border-radius: 22px; z-index: 5;
   border: 1px solid rgba(255,200,120,0.22); background: rgba(10,8,8,0.35);
   color: #ffeccd; font-size: 16px; line-height: 1; padding: 0;
   -webkit-appearance: none; appearance: none; cursor: pointer;

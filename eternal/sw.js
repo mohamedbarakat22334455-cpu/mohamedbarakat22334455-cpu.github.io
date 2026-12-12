@@ -1,5 +1,5 @@
 /* ETERNAL :: offline shell. Navigation = network-first with cached fallback; assets = cache-first. */
-const VERSION = 'eternal-v9';
+const VERSION = 'eternal-v10';
 const SHELL = [
   './', './index.html', './app.css', './manifest.webmanifest',
   './js/core.js', './js/audio.js', './js/art.js', './js/art2.js', './js/bg2.js', './js/engine.js',

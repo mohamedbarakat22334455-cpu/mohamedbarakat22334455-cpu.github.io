@@ -253,6 +253,74 @@
  }
  };
 
+ /* Canvas-only controls. Leaving goes to the title without writing a save. */
+ function pausePoint() {
+ var unit = 1 / E.scale;
+ return { x: E.W - 32 * unit, y: (E.controlTop + 22) * unit, unit: unit };
+ }
+ E.pauseHit = function (x, y) {
+ var p = pausePoint();
+ return Math.abs(x - p.x) <= 22 * p.unit && Math.abs(y - p.y) <= 22 * p.unit;
+ };
+ E.drawPauseControl = function () {
+ var p = pausePoint();
+ ctx.save(); ctx.translate(p.x, p.y); ctx.scale(p.unit, p.unit);
+ ctx.fillStyle = 'rgba(10,8,8,0.55)'; ctx.strokeStyle = 'rgba(255,200,120,0.33)'; ctx.lineWidth = 1;
+ ctx.beginPath(); ctx.arc(0, 0, 21.5, 0, 6.2832); ctx.fill(); ctx.stroke();
+ ctx.fillStyle = '#ffeccd'; ctx.fillRect(-5, -7, 3, 14); ctx.fillRect(2, -7, 3, 14);
+ ctx.restore();
+ };
+ function pauseLayout() {
+ return {x: 41, y: E.H / 2 - 132, w: 308, h: 264, a: E.H / 2 - 14, b: E.H / 2 + 50};
+ }
+ E.scenes.pause = {
+ tap: function (x, y) {
+ var l = pauseLayout();
+ if (E.pauseHit(x,y)) { E.setOverlay(null); return; }
+ if (x < 73 || x > 317) return;
+ if (Math.abs(y-l.a) <= 25) E.setOverlay(null);
+ else if (Math.abs(y-l.b) <= 25) E.go('title');
+ },
+ draw: function () {
+ var l = pauseLayout();
+ ctx.fillStyle = 'rgba(5,4,8,0.65)'; ctx.fillRect(0, 0, E.W, E.H);
+ A.rrect(l.x, l.y, l.w, l.h, 22); ctx.fillStyle = '#17120f'; ctx.fill();
+ ctx.strokeStyle = '#735438'; ctx.lineWidth = 1.4; ctx.stroke();
+ A.text('وقفة', 195, l.y + 49, 28, '#ffe9c4', 700);
+ A.rrect(73, l.a-25, 244, 50, 16); ctx.fillStyle = '#e5b768'; ctx.fill();
+ A.text('كمل', 195, l.a, 19, '#21150c', 700);
+ A.rrect(73, l.b-25, 244, 50, 16); ctx.fillStyle = '#241b15'; ctx.fill();
+ ctx.strokeStyle = '#715438'; ctx.stroke();
+ A.text('ارجع للبداية', 195, l.b, 18, '#ffe9c4', 600);
+ A.text('الرجوع لا يمسح تقدمك المحفوظ', 195, l.y+235, 13, '#cfb89c', 500);
+ E.drawPauseControl();
+ }
+ };
+ E.scenes.rotate = {
+ draw: function () {
+ var w = E.screenW, h = E.screenH, x = w/2, y = h/2;
+ var fit = Math.min(1, h/290);
+ ctx.setTransform(E.dpr, 0, 0, E.dpr, 0, 0);
+ var bg = ctx.createLinearGradient(0, 0, 0, h);
+ bg.addColorStop(0, '#22170f'); bg.addColorStop(1, '#08070b');
+ ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+ ctx.save(); ctx.translate(x, y); ctx.scale(fit, fit);
+ A.rrect(-151, -130, 302, 260, 22); ctx.fillStyle = '#17120f'; ctx.fill();
+ ctx.strokeStyle = '#735438'; ctx.lineWidth = 1.25; ctx.stroke();
+ ctx.save(); ctx.translate(0, -6); ctx.rotate(-0.23);
+ A.rrect(-15, -28, 30, 56, 6); ctx.strokeStyle = '#e5b768'; ctx.lineWidth = 2; ctx.stroke();
+ ctx.fillStyle = '#e5b768'; ctx.fillRect(-5, 21, 10, 1.5); ctx.restore();
+ ctx.strokeStyle = '#b98f52'; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+ ctx.beginPath(); ctx.arc(0, -6, 39, -0.80, 0.60); ctx.stroke();
+ ctx.beginPath(); ctx.moveTo(32, 16); ctx.lineTo(42, 14); ctx.moveTo(32, 16); ctx.lineTo(33, 7); ctx.stroke();
+ ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+ ctx.fillStyle = '#e5b768'; ctx.font = '700 24px system-ui,sans-serif'; ctx.fillText('الخلود', 0, -86);
+ ctx.fillStyle = '#ffe9c4'; ctx.font = '700 20px system-ui,sans-serif'; ctx.fillText('خلي الموبايل بالطول', 0, 63, 270);
+ ctx.fillStyle = '#cfb89c'; ctx.font = '500 13px system-ui,sans-serif'; ctx.fillText('اللعب بيكمل لما ترجع للوضع الرأسي', 0, 96, 270);
+ ctx.restore();
+ }
+ };
+
  /* boot */
  E.fate = E.loadFate();
  E.go('title');
