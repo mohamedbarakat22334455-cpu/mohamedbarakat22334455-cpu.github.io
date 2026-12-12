@@ -3,30 +3,94 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>كتب الوزارة، طريق العرب، اجري يا وحش، والخلود</title>
-<meta name="robots" content="noindex">
+<title>كتب الوزارة والألعاب — كل حاجة في مكان واحد</title>
+<meta name="description" content="مكتبة كتب الوزارة PDF للثانوية والبكالوريا — تقراها هنا أو تنزّلها من غير تسجيل — وجنبها ألعاب من صنعنا.">
+<meta name="theme-color" content="#0c6b4f" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1512" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="كتب الوزارة والألعاب">
+<meta property="og:description" content="كتب الوزارة كلها PDF للثانوية والبكالوريا، وألعاب من صنعنا — في مكان واحد.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230c6b4f'/><path d='M9 9h6v14H9zM17 9h6v14h-6z' fill='%23fff'/></svg>">
 <style>
-:root{color-scheme:light dark}
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f7f4;color:#0f1f1a;
-font-family:"Segoe UI",Tahoma,system-ui,-apple-system,Arial,sans-serif;padding:24px}
-main{width:100%;max-width:560px}
-h1{font-size:22px;margin:0 0 18px}
-a.card{display:block;background:#fff;border:1px solid #e2e7e3;border-radius:16px;padding:18px 20px;margin-bottom:14px;
-text-decoration:none;color:inherit;box-shadow:0 1px 2px rgba(15,31,26,.05)}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f4;color:#0f1f1a;line-height:1.7;-webkit-text-size-adjust:100%;
+font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+.wrap{max-width:600px;margin:0 auto;padding:22px 16px 40px}
+h1{font-size:clamp(23px,6.6vw,29px);line-height:1.35;margin:0 0 10px;letter-spacing:-.2px}
+.lead{margin:0 0 24px;font-size:15px;color:#4a5b54}
+h2{font-size:13.5px;font-weight:700;color:#6b7a73;margin:30px 0 10px;letter-spacing:.04em}
+.card{display:block;background:#fff;border:1px solid #e2e7e3;border-radius:16px;padding:16px;
+margin:0 0 12px;text-decoration:none;color:inherit;box-shadow:0 1px 2px rgba(15,31,26,.05)}
 a.card:hover{border-color:#0c6b4f}
-b{display:block;font-size:18px;margin-bottom:4px;color:#0a5a43}
-span{font-size:14px;color:#5a6b64;line-height:1.6}
-@media (prefers-color-scheme:dark){body{background:#0d1512;color:#e9f1ec}
-a.card{background:#141f1a;border-color:#22322b}b{color:#8fdcbd}span{color:#9ab0a6}}
+a.card:focus-visible{outline:3px solid #0c6b4f;outline-offset:2px}
+.t{display:block;font-size:18px;font-weight:700;color:#0a5a43;margin:0 0 3px;line-height:1.4}
+.d{display:block;font-size:14px;color:#5a6b64;margin:0}
+.cta{display:inline-block;margin-top:14px;background:#0c6b4f;color:#fff;font-weight:700;font-size:15px;
+padding:11px 20px;border-radius:11px;min-height:44px;line-height:1.5}
+.primary{padding:20px}
+.primary .t{font-size:22px}
+.primary .d{font-size:14.5px}
+.badge{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;
+background:#fdf1e3;color:#8a5a1c;border:1px solid #f0dcc2;margin-inline-start:6px;vertical-align:2px;white-space:nowrap}
+.soon{background:#fbfbfa;border-style:dashed;box-shadow:none;padding:15px 16px}
+.soon .t{font-size:16.5px;color:#3d4a45}
+.soon .d{font-size:13.5px}
+.note{font-size:13px;color:#6b7a73;margin:8px 0 0}
+footer{margin-top:34px;border-top:1px solid #e2e7e3;padding-top:14px;font-size:12.5px;color:#78857f}
+@media (prefers-color-scheme:dark){
+body{background:#0d1512;color:#e9f1ec}
+h1{color:#f2f8f4}.lead{color:#9ab0a6}h2{color:#8ba198}
+.card{background:#141f1a;border-color:#22322b;box-shadow:none}
+a.card:hover{border-color:#3f8f74}
+a.card:focus-visible{outline-color:#8fdcbd}
+.t{color:#8fdcbd}.d{color:#9ab0a6}
+.cta{background:#1c7a5c;color:#fff}
+.badge{background:#2a2318;border-color:#463a24;color:#e0b678}
+.soon{background:#111a16;border-color:#22322b}
+.soon .t{color:#cfe3d9}.soon .d{color:#8ba198}
+.note{color:#8ba198}footer{border-color:#22322b;color:#7d9189}
+}
 </style>
 </head>
 <body>
-<main>
-<h1>المواقع</h1>
-<a class="card" href="/books/"><b>كتب الوزارة</b><span>١٧٢ كتاب PDF بروابط رسمية، بحث بالعربي، وامتحانات وتقييمات</span></a>
-<a class="card" href="/game/"><b>طريق العرب</b><span>لعبة السواقة من القاهرة لباقي المدن العربية</span></a>
-<a class="card" href="/run/"><b>اجري يا وحش</b><span>لعبة جري في شوارع مصر، دوسة واحدة تنطّ ودستين تتزحلق</span></a>
-<a class="card" href="/eternal/"><b>الخلود</b><span>روح واحدة وعصور كثيرة: قرار في مصر القديمة، وأثره بعد ألف سنة</span></a>
+<main class="wrap">
+<h1>كتب الوزارة والألعاب</h1>
+<p class="lead">كتب الوزارة كلها PDF للثانوية والبكالوريا — تقراها هنا أو تنزّلها من غير تسجيل — وجنبها الألعاب اللي عملناها.</p>
+
+<a class="card primary" href="/books/">
+  <span class="t">كتب الوزارة</span>
+  <span class="d">أولى وتانية وتالتة ثانوي والبكالوريا — قراءة وتحميل، وامتحانات وتقييمات رسمية.</span>
+  <span class="cta">افتح المكتبة</span>
+</a>
+
+<h2>ألعاب</h2>
+
+<a class="card" href="/game/">
+  <span class="t">طريق العرب</span>
+  <span class="d">النسخة الحالية — لعبة سواقة من القاهرة لباقي المدن العربية: ١٦ مدينة، وجراج ٨ عربيات، وتشتغل من غير نت.</span>
+  <span class="cta">العب</span>
+</a>
+
+<h2>قيد التطوير</h2>
+
+<article class="card soon">
+  <span class="t">طريق العرب — رحلة العمر<span class="badge">قيد التطوير</span></span>
+  <span class="d">النسخة الجديدة: كابينة من جوه العربية، راديو وطقس، تحديات، ولوحة نتايج على الموبايل.</span>
+</article>
+
+<article class="card soon">
+  <span class="t">اجري يا وحش<span class="badge">قيد التطوير</span></span>
+  <span class="d">لعبة جري في شوارع مصر: اجري بالعيش قبل الأذان، والشيال وراك.</span>
+</article>
+
+<article class="card soon">
+  <span class="t">الخلود<span class="badge">قيد التطوير</span></span>
+  <span class="d">روح واحدة وعصور كثيرة: قرار في مصر القديمة، وأثره بعد ألف سنة.</span>
+</article>
+
+<p class="note">التلاتة دول لسه بيتظبطوا، فمفيش لينك ليهم هنا لحد ما يخلصوا.</p>
+
+<footer>الموقع بيشتغل على الموبايل، من غير تسجيل ولا إعلانات.</footer>
 </main>
 </body>
 </html>
