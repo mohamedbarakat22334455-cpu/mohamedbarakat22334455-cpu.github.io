@@ -18,7 +18,7 @@ a{color:#0a5a43}
 .top a{text-decoration:none;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid #e2e7e3;min-height:40px;display:inline-flex;align-items:center}
 h1{font-size:clamp(22px,6.4vw,28px);margin:0 0 4px;line-height:1.35}
 .meta{margin:0 0 14px;font-size:13.5px;color:#5a6b64}
-.notice{font-size:13px;line-height:1.6;background:#fdf1e3;border:1px solid #f0dcc2;color:#7a4f18;
+.notice{overflow-wrap:anywhere;font-size:13px;line-height:1.6;background:#fdf1e3;border:1px solid #f0dcc2;color:#7a4f18;
 border-radius:12px;padding:10px 12px;margin:0 0 14px}
 .notice b{font-weight:700}
 input[type=search]{width:100%;font:inherit;font-size:16px;padding:13px 14px;border-radius:12px;
@@ -35,13 +35,13 @@ h2{font-size:13.5px;font-weight:700;color:#6b7a73;margin:22px 0 8px;letter-spaci
 gap:10px;background:#fff;border:1px solid #e2e7e3;border-radius:14px;padding:14px;margin:0 0 8px;cursor:pointer;color:inherit}
 .sub:hover{border-color:#0c6b4f}
 .sub:focus-visible{outline:3px solid #0c6b4f;outline-offset:2px}
-.sub .n{font-weight:700;font-size:15.5px;display:block;line-height:1.45}
+.sub .n{font-weight:700;font-size:15.5px;display:block;line-height:1.45;overflow-wrap:anywhere}
 .sub .st{display:block;font-size:12.5px;color:#6b7a73;margin-top:2px}
 .sub .c{flex:0 0 auto;font-size:12.5px;font-weight:700;color:#0a5a43;background:#eaf4ef;
 border-radius:999px;padding:4px 10px;white-space:nowrap}
 .book{background:#fff;border:1px solid #e2e7e3;border-radius:14px;padding:13px 14px;margin:0 0 8px}
-.book .t{font-weight:700;font-size:15px;line-height:1.5;margin:0 0 3px}
-.book .m{font-size:12.5px;color:#6b7a73;margin:0}
+.book .t{font-weight:700;font-size:15px;line-height:1.5;margin:0 0 3px;overflow-wrap:anywhere}
+.book .m{font-size:12.5px;color:#6b7a73;margin:0;overflow-wrap:anywhere}
 .book .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .btn{font:inherit;font-size:14px;font-weight:700;text-decoration:none;padding:10px 15px;border-radius:10px;
 min-height:44px;display:inline-flex;align-items:center;background:#0c6b4f;color:#fff;border:1px solid #0c6b4f}
@@ -120,8 +120,11 @@ function when(s){
   if(/^\d{4}-\d{2}-\d{2}T[\d:]+$/.test(v)) v+="Z";   // API sends UTC without a marker
   var d=new Date(v);
   if(isNaN(d.getTime())) return String(s).slice(0,16).replace("T"," ");
-  try{return d.toLocaleString("ar-EG",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})}
-  catch(e){return d.toISOString().slice(0,16).replace("T"," ")}
+  try{
+    var day=d.toLocaleDateString("ar-EG",{day:"numeric",month:"long"});
+    var tm=d.toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"});
+    return day+" "+tm;
+  }catch(e){return d.toISOString().slice(0,16).replace("T"," ")}
 }
 function norm(s){
   return String(s||"").replace(/[\u064B-\u0652\u0670\u0640]/g,"")
@@ -200,10 +203,11 @@ function sortRows(rows){
   });
 }
 
-function bookRow(b){
+function bookRow(b,withSubj){
   var t=esc(b.t||"كتاب");
   var chip = (b.src==="extras")?'<span class="tag">كتاب خارجي</span>':"";
   var meta=[];
+  if(withSubj && b.s) meta.push(esc(b.s));
   if(b.st) meta.push(esc(b.st));
   if(b.p) meta.push(num(b.p)+" صفحة");
   if(!meta.length) meta.push("من غير صف");
@@ -251,7 +255,7 @@ function render(){
     });
     html='<h2>'+num(hits.length)+' نتيجة</h2>';
     if(!hits.length) html+='<p class="empty">مفيش كتاب بالاسم ده. جرّب كلمة أقصر، أو دوّر بالمادة.</p>';
-    else html+=hits.map(bookRow).join("");
+    else html+=hits.map(function(b){return bookRow(b,true)}).join("");
     view.innerHTML=html; return;
   }
 
