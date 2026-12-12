@@ -24,8 +24,7 @@ border-radius:12px;padding:10px 12px;margin:0 0 14px}
 input[type=search]{width:100%;font:inherit;font-size:16px;padding:13px 14px;border-radius:12px;
 border:1px solid #d9e0db;background:#fff;color:inherit;min-height:48px}
 input[type=search]:focus{outline:3px solid #0c6b4f;outline-offset:1px;border-color:#0c6b4f}
-.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 2px}
 .chip{flex:0 0 auto;font:inherit;font-size:13.5px;padding:8px 14px;border-radius:999px;border:1px solid #d9e0db;
 background:#fff;color:#3d4a45;min-height:40px;cursor:pointer;white-space:nowrap}
 .chip[aria-pressed=true]{background:#0c6b4f;border-color:#0c6b4f;color:#fff;font-weight:700}
@@ -43,9 +42,10 @@ border-radius:999px;padding:4px 10px;white-space:nowrap}
 .book .t{font-weight:700;font-size:15px;line-height:1.5;margin:0 0 3px;overflow-wrap:anywhere}
 .book .m{font-size:12.5px;color:#6b7a73;margin:0;overflow-wrap:anywhere}
 .book .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.btn{font:inherit;font-size:14px;font-weight:700;text-decoration:none;padding:10px 15px;border-radius:10px;
-min-height:44px;display:inline-flex;align-items:center;background:#0c6b4f;color:#fff;border:1px solid #0c6b4f}
-.btn.alt{background:#fff;color:#0a5a43;border-color:#cfdcd5}
+.btn{font:inherit;font-size:15px;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:11px;
+min-height:46px;display:inline-flex;align-items:center;background:#0c6b4f;color:#fff;border:1px solid #0c6b4f;
+box-shadow:0 1px 2px rgba(12,107,79,.18)}
+.btn.alt{background:#fff;color:#0a5a43;border-color:#cfdcd5;font-size:14px;font-weight:600;padding:10px 14px;box-shadow:none}
 .btn.tg{background:#1d7fa8;border-color:#1d7fa8;color:#fff}
 .off{font-size:12.5px;color:#8a6a3a;background:#fdf6ec;border:1px solid #f0e0c8;border-radius:10px;padding:9px 11px;margin-top:10px}
 .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;
@@ -212,21 +212,20 @@ function bookRow(b,withSubj){
   if(b.p) meta.push(num(b.p)+" صفحة");
   if(!meta.length) meta.push("من غير صف");
   var acts=[];
-  if(b.pdf) acts.push('<a class="btn" href="'+esc(b.pdf)+'" target="_blank" rel="noopener">تحميل PDF</a>');
+  if(b.pdf) acts.push('<a class="btn" href="'+esc(b.pdf)+'" target="_blank" rel="noopener">↓ تحميل PDF</a>');
   // only the static library has reader pages, and its ids look like first-01-01
   if(b.src!=="extras" && b.id && /^[a-z]{2,8}-\d{2}-\d{2}$/.test(b.id))
     acts.push('<a class="btn alt" href="/books/book/'+esc(b.id)+'.html">اقرا جوه الموقع</a>');
   if(b.tg && !b.pdf) acts.push('<a class="btn tg" href="'+esc(b.tg)+'" target="_blank" rel="noopener">ابعتهولي على تليجرام</a>');
-  var note="";
-  if(!b.pdf && b.tg) note='<p class="off">'+(b.src==="extras"
-      ?"الكتاب ده على تليجرام، مش ملف على سيرفر — اللينك بيفتح البوت ويبعتهولك في الشات."
-      :"مفيش لينك تحميل مباشر للكتاب ده — اللينك بيفتح البوت ويبعتهولك في الشات.")+'</p>';
-  else if(!b.pdf && !b.tg) note='<p class="off">الكتاب ده مش متاح للتحميل من الموقع. اطلبه من البوت على تليجرام.</p>';
   return '<div class="book"><p class="t">'+t+chip+'</p>'+
     (meta.length?'<p class="m">'+meta.join(" · ")+'</p>':"")+
-    (acts.length?'<div class="acts">'+acts.join("")+'</div>':"")+note+'</div>';
+    (acts.length?'<div class="acts">'+acts.join("")+'</div>':"")+'</div>';
 }
 
+function listNote(rows){
+  if(!rows.some(function(b){return !b.pdf && b.tg})) return "";
+  return '<p class="off">الكتب اللي ملهاش لينك تحميل مباشر بتوصل عن طريق البوت: دوس «ابعتهولي على تليجرام» وهيتبعتلك في الشات.</p>';
+}
 function render(){
   var books=D.books, live=D._live, w=when(D.updated);
   $("meta").textContent = num(D.count||books.length)+" كتاب · "+
@@ -240,10 +239,11 @@ function render(){
   }
 
   var present={}; books.forEach(function(b){present[stageOf(b)]=1});
+  var SHORT={g1:"أولى ثانوي",g2:"تانية ثانوي",bac2:"بكالوريا",g3:"تالتة ثانوي",other:"من غير صف"};
   var chips='<button class="chip" data-stage="" aria-pressed="'+(state.stage===""?"true":"false")+'">كل الصفوف</button>';
   ORDER.forEach(function(k){
     if(!present[k]) return;
-    chips+='<button class="chip" data-stage="'+esc(k)+'" aria-pressed="'+(state.stage===k?"true":"false")+'">'+esc(STG[k])+'</button>';
+    chips+='<button class="chip" data-stage="'+esc(k)+'" aria-pressed="'+(state.stage===k?"true":"false")+'">'+esc(SHORT[k]||STG[k])+'</button>';
   });
   $("stages").innerHTML=chips;
 
@@ -256,7 +256,7 @@ function render(){
     });
     html='<h2>'+num(hits.length)+' نتيجة</h2>';
     if(!hits.length) html+='<p class="empty">مفيش كتاب بالاسم ده. جرّب كلمة أقصر، أو دوّر بالمادة.</p>';
-    else html+=hits.map(function(b){return bookRow(b,true)}).join("");
+    else html+=listNote(hits)+hits.map(function(b){return bookRow(b,true)}).join("");
     view.innerHTML=html; return;
   }
 
@@ -265,7 +265,7 @@ function render(){
     var g=groups().filter(function(x){return x.k===state.subj})[0];
     html='<p class="backrow"><button class="back" data-back="1">← كل المواد</button></p>'+
       '<h2>'+esc(g?g.n:"")+' · '+num(list.length)+' كتاب'+(g?' · '+esc(g.stl):'')+'</h2>'+
-      list.map(bookRow).join("");
+      listNote(list)+list.map(function(b){return bookRow(b,false)}).join("");
     view.innerHTML=html; return;
   }
 
