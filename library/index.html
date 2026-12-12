@@ -213,7 +213,8 @@ function bookRow(b,withSubj){
   if(!meta.length) meta.push("من غير صف");
   var acts=[];
   if(b.pdf) acts.push('<a class="btn" href="'+esc(b.pdf)+'" target="_blank" rel="noopener">تحميل PDF</a>');
-  if(b.src!=="extras" && b.id && /^[a-z0-9-]+$/i.test(b.id))
+  // only the static library has reader pages, and its ids look like first-01-01
+  if(b.src!=="extras" && b.id && /^[a-z]{2,8}-\d{2}-\d{2}$/.test(b.id))
     acts.push('<a class="btn alt" href="/books/book/'+esc(b.id)+'.html">اقرا جوه الموقع</a>');
   if(b.tg && !b.pdf) acts.push('<a class="btn tg" href="'+esc(b.tg)+'" target="_blank" rel="noopener">ابعتهولي على تليجرام</a>');
   var note="";
