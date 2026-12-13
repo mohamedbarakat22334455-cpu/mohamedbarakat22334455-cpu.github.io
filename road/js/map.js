@@ -400,8 +400,12 @@ window.AD = window.AD || {};
             ctx.beginPath(); ctx.arc(tx, ty, 5.2, 0, 6.3); ctx.fill();
           }
         } else if (b.type === 'lot') {
-          ctx.fillStyle = '#8d8f93';
+          /* ساحة المحطة: أسفلت غامق بدل البلوك الرمادي الفاتح */
+          ctx.fillStyle = mix(map.road, '#141922', 0.35);
           ctx.fillRect(bx, by, bw, bh);
+          ctx.strokeStyle = 'rgba(255,255,255,.20)';
+          ctx.lineWidth = Math.max(1, 0.3 * k);
+          ctx.strokeRect(bx + 1.1 * k, by + 1.1 * k, bw - 2.2 * k, bh - 2.2 * k);
         } else {
           ctx.fillStyle = b.type === 'dest' ? mix(map.ground2, map.accent, 0.18) : mix(map.ground2, '#000000', 0.06 + b.shade * 0.08);
           ctx.fillRect(bx, by, bw, bh);
@@ -580,39 +584,57 @@ window.AD = window.AD || {};
       var stn = map.stations[s];
       var sx = stn.x * k + ox, sy = stn.y * k + oy;
       if (sx < -260 || sx > W + 260 || sy < -260 || sy > H + 260) continue;
-      ctx.fillStyle = '#a9aeb4';
-      ctx.fillRect(sx - 30 * k, sy - 22 * k, 60 * k, 44 * k);
-      ctx.fillStyle = 'rgba(255,255,255,.10)';
-      ctx.fillRect(sx - 30 * k, sy - 22 * k, 60 * k, 3 * k);
-      for (var p = -1; p <= 1; p += 2) {
-        ctx.fillStyle = 'rgba(0,0,0,.22)';
-        ctx.fillRect(sx + p * 11 * k - 5 * k + 1, sy - 9 * k + 2, 10 * k, 18 * k);
-        ctx.fillStyle = '#e7e9ec';
-        ctx.fillRect(sx + p * 11 * k - 5 * k, sy - 9 * k, 10 * k, 18 * k);
-        ctx.fillStyle = '#333a45';
-        ctx.fillRect(sx + p * 11 * k - 2.2 * k, sy - 5 * k, 4.4 * k, 6 * k);
+
+      /* خطوط الدخول والخروج على حرف الساحة */
+      ctx.fillStyle = 'rgba(255,255,255,.14)';
+      for (var lz = -1; lz <= 1; lz++) {
+        ctx.fillRect(sx - 0.4 * k + lz * 9.4 * k, sy + 11.4 * k, 0.8 * k, 6.0 * k);
+      }
+
+      /* الطرمبات: قاعدة غامقة وجسم فاتح وشريط بلون المدينة */
+      for (var p = -1; p <= 1; p++) {
+        var px = sx + p * 8.6 * k;
+        ctx.fillStyle = 'rgba(0,0,0,.38)';
+        ctx.fillRect(px - 1.5 * k + 0.7 * k, sy - 4.2 * k + 0.9 * k, 3.0 * k, 8.4 * k);
+        ctx.fillStyle = '#e6eaef';
+        ctx.fillRect(px - 1.5 * k, sy - 4.2 * k, 3.0 * k, 8.4 * k);
+        ctx.fillStyle = '#2c333d';
+        ctx.fillRect(px - 0.9 * k, sy - 2.4 * k, 1.8 * k, 3.0 * k);
         ctx.fillStyle = map.accent;
-        ctx.fillRect(sx + p * 11 * k - 2.2 * k, sy - 5 * k, 4.4 * k, 1.4 * k);
-        ctx.fillStyle = '#333a45';
-        ctx.fillRect(sx + p * 11 * k - 1.4 * k, sy + 2 * k, 2.8 * k, 3 * k);
+        ctx.fillRect(px - 1.5 * k, sy - 4.2 * k, 3.0 * k, 0.9 * k);
       }
-      ctx.fillStyle = 'rgba(246,248,250,.78)';
-      ctx.fillRect(sx - 26 * k, sy - 13 * k, 52 * k, 26 * k);
-      ctx.strokeStyle = 'rgba(40,48,60,.30)';
-      ctx.lineWidth = Math.max(1, 0.25 * k);
-      ctx.strokeRect(sx - 26 * k, sy - 13 * k, 52 * k, 26 * k);
+
+      /* مظلة شفافة فوق الطرمبات: سقف، مش لوح أبيض */
+      ctx.fillStyle = 'rgba(0,0,0,.30)';
+      ctx.fillRect(sx - 15 * k + 1.3 * k, sy - 8.2 * k + 1.9 * k, 30 * k, 16.4 * k);
+      ctx.fillStyle = 'rgba(232,240,248,.20)';
+      ctx.fillRect(sx - 15 * k, sy - 8.2 * k, 30 * k, 16.4 * k);
+      ctx.strokeStyle = 'rgba(240,246,252,.42)';
+      ctx.lineWidth = Math.max(1, 0.38 * k);
+      ctx.strokeRect(sx - 15 * k, sy - 8.2 * k, 30 * k, 16.4 * k);
       ctx.fillStyle = map.accent;
-      ctx.fillRect(sx - 26 * k, sy - 13 * k, 52 * k, 1.8 * k);
-      ctx.fillStyle = '#3b434f';
-      for (var qx = -1; qx <= 1; qx += 2) {
-        for (var qy = -1; qy <= 1; qy += 2) {
-          ctx.fillRect(sx + qx * 24 * k - 0.8 * k, sy + qy * 11 * k - 0.8 * k, 1.6 * k, 1.6 * k);
-        }
-      }
-      ctx.fillStyle = '#20262f';
-      ctx.fillRect(sx + 27 * k, sy - 6 * k, 2 * k, 12 * k);
+      ctx.fillRect(sx - 15 * k, sy - 8.2 * k, 30 * k, 1.2 * k);
+
+      /* كشك المحطة */
+      ctx.fillStyle = 'rgba(0,0,0,.34)';
+      ctx.fillRect(sx + 16.9 * k, sy - 13.0 * k, 8.0 * k, 6.0 * k);
+      ctx.fillStyle = mix('#e6dcc6', map.accent, 0.22);
+      ctx.fillRect(sx + 16.5 * k, sy - 13.6 * k, 8.0 * k, 6.0 * k);
+      ctx.fillStyle = 'rgba(255,255,255,.35)';
+      ctx.fillRect(sx + 16.5 * k, sy - 13.6 * k, 8.0 * k, 1.0 * k);
+      ctx.strokeStyle = 'rgba(30,36,46,.30)';
+      ctx.lineWidth = Math.max(1, 0.2 * k);
+      ctx.strokeRect(sx + 16.5 * k, sy - 13.6 * k, 8.0 * k, 6.0 * k);
       ctx.fillStyle = map.accent;
-      ctx.fillRect(sx + 27 * k, sy - 6 * k, 2 * k, 5 * k);
+      ctx.fillRect(sx + 19.7 * k, sy - 11.0 * k, 1.6 * k, 3.4 * k);
+
+      /* لوحة السعر */
+      ctx.fillStyle = 'rgba(0,0,0,.34)';
+      ctx.fillRect(sx - 19.9 * k, sy - 8.2 * k, 0.9 * k, 5.4 * k);
+      ctx.fillStyle = '#1e242d';
+      ctx.fillRect(sx - 22.1 * k, sy - 12.4 * k, 5.2 * k, 4.0 * k);
+      ctx.fillStyle = map.accent;
+      ctx.fillRect(sx - 22.1 * k, sy - 12.4 * k, 5.2 * k, 0.9 * k);
     }
 
     for (var ci = 0; ci < map.coins.length; ci++) {

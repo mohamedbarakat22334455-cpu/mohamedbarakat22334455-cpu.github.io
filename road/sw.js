@@ -1,5 +1,5 @@
 /* طريق العرب — رحلة العمر: عامل الخدمة للأوفلاين */
-const CACHE = 'arab-road-trip-v4.0.0';
+const CACHE = 'arab-road-trip-v4.0.1';
 const ASSETS = [
   './',
   './index.html',

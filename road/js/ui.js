@@ -76,7 +76,7 @@ window.AD = window.AD || {};
       $('hud-next').textContent = c.next ? '← ' + c.next : 'آخر محطة';
       lastHud.city = c.id;
     }
-    var dtxt = fmt(Math.round(G.destDist || 0)) + ' م للمحل';
+    var dtxt = 'فاضل ' + fmt(Math.round(G.destDist || 0)) + ' م للمحل';
     if (force || f !== lastHud.fuel) {
       var ff = $('fuel-fill'), fp = $('fuel-pct'), hf = $('hud-fuel');
       if (ff) ff.style.width = f + '%';
