@@ -3,7 +3,7 @@
    the phone is online, with the cached shell as the offline fallback.
    Everything else is cache-first (the whole game is a fixed set of files). */
 
-const VERSION = 'v3.1.0';
+const VERSION = 'v3.2.0';
 const PREFIX = 'run-ya-wahsh-';
 const CACHE = PREFIX + VERSION;
 
@@ -49,7 +49,6 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      /* revalidate the shell with the server, never take a cached HTML copy */
       fetch(req, { cache: 'no-cache' })
         .then((res) => {
           const copy = res.clone();

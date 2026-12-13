@@ -243,7 +243,6 @@ html,body{
   text-shadow:0 4px 0 #7E2A20, 0 8px 20px rgba(0,0,0,.5);
   margin-bottom:6px;
 }
-.over-title .bang{ display:inline-block; margin-inline-start:-0.26em; }
 .over-line{
   color:#FFD98A; font-size:17px; font-weight:600;
   margin-bottom:20px; min-height:24px;
@@ -391,6 +390,24 @@ html,body{
 .over-delta.good{ color:#FFF0C4; }
 .over-best-line{ color:#FFEFD2; }
 
+/* ===================== the roster ===================== */
+.roster{ display:flex; gap:5px; justify-content:center; margin:6px 0 13px; }
+.roster-item{
+  flex:0 0 auto; width:66px; padding:6px 2px 5px; border-radius:15px;
+  background:linear-gradient(180deg,rgba(255,246,226,.56),rgba(255,240,214,.30)); border:1.5px solid rgba(255,240,215,.40);
+  box-shadow:inset 0 0 10px rgba(40,22,12,.28);
+  display:flex; flex-direction:column; align-items:center; gap:3px;
+  font-family:inherit; color:#F3E3C8; cursor:pointer; padding-bottom:6px;
+  -webkit-tap-highlight-color:transparent;
+}
+.roster-item canvas{ width:52px; height:52px; display:block; }
+.roster-item span{ font-size:10px; line-height:1.15; white-space:nowrap; opacity:.96; text-shadow:0 1px 2px rgba(0,0,0,.45); }
+.roster-item.on{
+  border-color:#F5C542; background:rgba(245,197,66,.20);
+  box-shadow:inset 0 0 0 1.5px rgba(245,197,66,.40);
+}
+.roster-item.on span{ color:#FFE6A8; font-weight:700; }
+.roster-item.locked{ opacity:.82; }
 /* ---- pause card, best-distance chip, rotate prompt ---- */
 .hud-best{display:block;font-size:10.5px;line-height:1.1;opacity:.75;margin-top:2px}
 .hud-best:empty{display:none}

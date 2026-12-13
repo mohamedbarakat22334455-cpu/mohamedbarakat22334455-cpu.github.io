@@ -80,19 +80,34 @@
   const K = 1.40;   /* art scale */
 
   /* ------------------------------------------------------------- characters */
+  /* a roster, not a palette: different height, build, headwear and prop,
+     so each one is a different silhouette on the road */
   const CHARS = [
     { id: 'hero', name: 'بتاع العيش', desc: 'نزل يجيب العيش ورجع متأخر', price: 0,
-      galabeya: '#3E6FA8', galabeyaDark: '#31588A', skin: '#C98A5B', hair: '#2A211C',
-      trouser: '#8FA0B4', accent: '#E8C15A', prop: 'bread' },
-    { id: 'corn', name: 'بتاع الذرة', desc: 'سايب عربية الذرة ومجري', price: 40,
-      galabeya: '#DCE6EC', galabeyaDark: '#C1D1DA', skin: '#B9793F', hair: '#241C16',
-      trouser: '#4C5A63', accent: '#D9A32B', prop: 'corn' },
-    { id: 'tuktuk', name: 'سواق التوك توك', desc: 'التوك توك اتسحب، فجرى', price: 120,
-      galabeya: '#E8D9A8', galabeyaDark: '#D0BC83', skin: '#A9693A', hair: '#1F1812',
-      trouser: '#2F4B4A', accent: '#2F6E68', prop: 'cap' },
+      build: { h: 1.00, w: 1.00 }, head: 'hair', garment: 'galabeya', prop: 'bread',
+      top: '#3E6FA8', topDark: '#2F5686', bottom: '#8FA0B4', skin: '#C98A5B', hair: '#2A211C',
+      shoe: '#2A211C', accent: '#E8C15A',
+      galabeya: '#3E6FA8', galabeyaDark: '#31588A', trouser: '#8FA0B4' },
+    { id: 'tuktuk', name: 'سواق التوك توك', desc: 'التوك توك اتسحب، فجرى', price: 40,
+      build: { h: 0.96, w: 1.14 }, head: 'cap', garment: 'suit', prop: 'none',
+      top: '#2F6E68', topDark: '#245551', bottom: '#C9B36A', skin: '#A9693A', hair: '#1F1812',
+      shoe: '#26201A', accent: '#C7462F',
+      galabeya: '#2F6E68', galabeyaDark: '#245551', trouser: '#C9B36A' },
+    { id: 'corn', name: 'بتاع الذرة', desc: 'سايب عربية الذرة ومجري', price: 120,
+      build: { h: 1.06, w: 0.92 }, head: 'taqiyah', garment: 'galabeya', prop: 'tray',
+      top: '#E4E0D2', topDark: '#C7C2B0', bottom: '#6C7A82', skin: '#B9793F', hair: '#241C16',
+      shoe: '#33291F', accent: '#D9A32B',
+      galabeya: '#E4E0D2', galabeyaDark: '#C7C2B0', trouser: '#6C7A82' },
     { id: 'kid', name: 'الطفل بتاع الدرس', desc: 'الدرس بدأ وهو لسه في الشارع', price: 250,
-      galabeya: '#CFE3F2', galabeyaDark: '#B2CDE1', skin: '#D09468', hair: '#33261C',
-      trouser: '#3B4A5A', accent: '#E4633F', prop: 'schoolbag' }
+      build: { h: 0.84, w: 0.90 }, head: 'hair', garment: 'shirt', prop: 'schoolbag',
+      top: '#DCE6EC', topDark: '#BCCBD6', bottom: '#3B4A5A', skin: '#D09468', hair: '#33261C',
+      shoe: '#2C2620', accent: '#E4633F',
+      galabeya: '#DCE6EC', galabeyaDark: '#BCCBD6', trouser: '#3B4A5A' },
+    { id: 'om', name: 'أم العيال', desc: 'جاية من الفرن قبل ما يبرد', price: 400,
+      build: { h: 0.99, w: 1.02 }, head: 'hijab', garment: 'galabeya', prop: 'none',
+      top: '#5B3A6B', topDark: '#452A53', bottom: '#4A3358', skin: '#C08055', hair: '#20160F',
+      shoe: '#2A211C', accent: '#7A4E8C',
+      galabeya: '#5B3A6B', galabeyaDark: '#452A53', trouser: '#4A3358' }
   ];
 
   /* ---------------------------------------------------------------- storage */
@@ -247,24 +262,35 @@
       this.duck.gain.setTargetAtTime(1, t + (time || 0.14), 0.06);
     },
 
+    /* a footfall on asphalt: a scuff of grit and a soft body, never a click */
+    sfxStep(i, speed) {
+      const t = this.ctx ? this.ctx.currentTime : 0;
+      const v = Math.min(1, Math.max(0.6, (speed || 420) / 640));
+      const alt = i ? 1 : 0.92;
+      this.noise({ dur: 0.055, freq: 1250 * alt, freq1: 520, filter: 'bandpass', gain: 0.052 * v, q: 0.9, at: t, decay: 2.4 });
+      this.tone({ type: 'sine', f0: 98 * alt, f1: 62, dur: 0.06, gain: 0.042 * v, cutoff: 300, at: t });
+    },
     sfxJump() {
       this.resume();
-      this.tone({ type: 'square', f0: 240, f1: 520, dur: 0.11, gain: 0.13, cutoff: 2200 });
-      this.noise({ dur: 0.07, freq: 900, freq1: 300, filter: 'bandpass', gain: 0.07 });
+      const t = this.ctx ? this.ctx.currentTime : 0;
+      this.noise({ dur: 0.17, freq: 700, freq1: 2400, filter: 'bandpass', gain: 0.070, q: 0.7, at: t, decay: 1.1 });
+      this.tone({ type: 'sine', f0: 205, f1: 330, dur: 0.13, gain: 0.055, cutoff: 1300, at: t });
     },
     sfxLand() {
-      this.noise({ dur: 0.09, freq: 420, freq1: 120, filter: 'lowpass', gain: 0.22, decay: 2.2 });
-      this.tone({ type: 'sine', f0: 130, f1: 62, dur: 0.10, gain: 0.20, cutoff: 400 });
+      const t = this.ctx ? this.ctx.currentTime : 0;
+      this.tone({ type: 'sine', f0: 120, f1: 46, dur: 0.17, gain: 0.21, cutoff: 300, at: t });
+      this.noise({ dur: 0.13, freq: 620, freq1: 150, filter: 'lowpass', gain: 0.14, decay: 2.0, at: t });
+      this.noise({ dur: 0.05, freq: 2100, freq1: 900, filter: 'bandpass', gain: 0.05, at: t });
     },
     sfxSlide() {
       this.noise({ dur: 0.34, freq: 1900, freq1: 320, filter: 'bandpass', gain: 0.13, q: 0.7 });
     },
     sfxCoin(step) {
       const t = this.ctx ? this.ctx.currentTime : 0;
-      const p = 1 + (step || 0) * 0.045;   /* a little rise per coin in a run */
-      this.tone({ type: 'triangle', f0: 1180 * p, dur: 0.06, gain: 0.15, at: t });
-      this.tone({ type: 'triangle', f0: 1760 * p, dur: 0.08, gain: 0.11, at: t + 0.045 });
-      this.duckMusic(0.10, 0.08);
+      const p = 1 + Math.min(step || 0, 10) * 0.032;   /* a little rise per coin */
+      this.tone({ type: 'triangle', f0: 880 * p, dur: 0.075, gain: 0.125, cutoff: 4200, at: t });
+      this.tone({ type: 'sine', f0: 1320 * p, dur: 0.11, gain: 0.085, cutoff: 5200, at: t + 0.035 });
+      this.duckMusic(0.08, 0.07);
     },
     sfxSandwich() {
       const t = this.ctx ? this.ctx.currentTime : 0;
@@ -274,11 +300,22 @@
       this.tone({ type: 'sine', f0: 480, f1: 720, dur: 0.2, gain: 0.13, at: t + 0.18 });
       this.duckMusic(0.22, 0.2);
     },
-    sfxHit() {
+    /* a body meeting metal: low weight first, grit after, no buzz */
+    sfxCrash() {
       const t = this.ctx ? this.ctx.currentTime : 0;
-      this.tone({ type: 'square', f0: 170, f1: 52, dur: 0.24, gain: 0.24, cutoff: 900, at: t });
-      this.noise({ dur: 0.19, freq: 800, freq1: 90, filter: 'lowpass', gain: 0.26, at: t, decay: 2 });
-      this.duckMusic(0.35, 0.22);
+      this.tone({ type: 'sine', f0: 150, f1: 42, dur: 0.23, gain: 0.26, cutoff: 420, at: t });
+      this.noise({ dur: 0.17, freq: 900, freq1: 120, filter: 'lowpass', gain: 0.22, decay: 1.8, at: t });
+      this.noise({ dur: 0.09, freq: 3200, freq1: 1400, filter: 'bandpass', gain: 0.06, at: t + 0.01 });
+      this.duckMusic(0.40, 0.20);
+    },
+    sfxHit() { this.sfxCrash(); },
+    /* the reward for a clean stretch: two soft notes, higher each time */
+    sfxClean(streak) {
+      const t = this.ctx ? this.ctx.currentTime : 0;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      const k = Math.min(Math.max(streak || 1, 1), 4) - 1;
+      this.tone({ type: 'triangle', f0: notes[k], dur: 0.10, gain: 0.070, cutoff: 3600, at: t });
+      this.tone({ type: 'triangle', f0: notes[(k + 1) % 4], dur: 0.15, gain: 0.050, cutoff: 4200, at: t + 0.075 });
     },
     sfxCaught() {
       const t = this.ctx ? this.ctx.currentTime : 0;
@@ -900,7 +937,7 @@
   /* the buildings either side of the road: one tileable strip, baked once */
   function buildStrip() {
     const TW = BG.TW;
-    const h = Math.round(HORIZON * 0.98);
+    const h = Math.round(HORIZON * 0.50);
     BG.h = h;
     const c = makeCanvas(TW, h);
     const x = c.getContext('2d');
@@ -953,7 +990,70 @@
       }
       px += w + 4 + R() * 10;
     }
+    /* haze, strongest at the base: this is the layer behind, not in front */
+    const hz = x.createLinearGradient(0, 0, 0, h);
+    hz.addColorStop(0, 'rgba(255,176,118,0.10)');
+    hz.addColorStop(0.55, 'rgba(255,176,118,0.24)');
+    hz.addColorStop(1, 'rgba(255,176,118,0.46)');
+    x.fillStyle = hz;
+    x.fillRect(0, 0, TW, h);
     BG.strip = c;
+  }
+
+  /* the far skyline: domes and minarets, all silhouette and haze */
+  function buildFar() {
+    const TW = 900, h = Math.round(HORIZON * 0.38);
+    const c = makeCanvas(TW, h);
+    const x = c.getContext('2d');
+    const R = mulberry32(9);
+    x.fillStyle = 'rgba(214,138,96,0.55)';
+    let px = 0;
+    while (px < TW) {
+      const w = 40 + R() * 90;
+      const bh = h * (0.34 + R() * 0.52);
+      x.fillStyle = 'rgba(206,128,90,' + (0.30 + R() * 0.22).toFixed(2) + ')';
+      x.fillRect(px, h - bh, w, bh);
+      const r = R();
+      if (r < 0.30) {
+        /* a dome */
+        x.beginPath(); x.arc(px + w * 0.5, h - bh, w * 0.34, Math.PI, 0); x.fill();
+        x.fillRect(px + w * 0.46, h - bh - w * 0.52, w * 0.08, w * 0.22);
+      } else if (r < 0.55) {
+        /* a minaret */
+        const mx = px + w * (0.2 + R() * 0.6);
+        x.fillRect(mx - 3, h - bh - h * 0.42, 6, h * 0.42);
+        x.beginPath(); x.arc(mx, h - bh - h * 0.42, 5, Math.PI, 0); x.fill();
+        x.fillRect(mx - 1, h - bh - h * 0.52, 2, h * 0.10);
+      }
+      px += w + 3 + R() * 22;
+    }
+    BG.far = c;
+    BG.farW = TW;
+    BG.farH = h;
+  }
+
+  /* the buildings that actually stand beside the road, as boxes in the world */
+  const BLOCKS = [];
+  const BLOCK_SPAN = 11 * 470;
+  function buildBlocks() {
+    BLOCKS.length = 0;
+    const R = mulberry32(21);
+    const cols = ['#C98A63', '#BE7050', '#D69467', '#B2664A', '#CE9A72'];
+    for (let side = -1; side <= 1; side += 2) {
+      for (let i = 0; i < 11; i++) {
+        BLOCKS.push({
+          side,
+          x0: ROAD_HALF + 40 + R() * 52,
+          w: 76 + R() * 58,
+          d: 80 + R() * 80,
+          h: 330 + R() * 300,
+          z0: i * 470 + R() * 110,
+          col: cols[(R() * cols.length) | 0],
+          win: R() < 0.75,
+          awning: R() < 0.45
+        });
+      }
+    }
   }
 
   function resize() {
@@ -967,26 +1067,121 @@
     HORIZON = Math.round(H * 0.355);
     buildSky();
     buildStrip();
+    buildFar();
+    buildBlocks();
     roadGrad = g.createLinearGradient(0, HORIZON, 0, H);
-    roadGrad.addColorStop(0, '#6B5A4A');
-    roadGrad.addColorStop(0.35, '#5A4B3E');
-    roadGrad.addColorStop(1, '#4A4038');
+    roadGrad.addColorStop(0, '#7A6653');
+    roadGrad.addColorStop(0.18, '#61513F');
+    roadGrad.addColorStop(0.55, '#54473C');
+    roadGrad.addColorStop(1, '#453B33');
+    sideGrad = g.createLinearGradient(0, HORIZON, 0, H);
+    sideGrad.addColorStop(0, '#B08A63');
+    sideGrad.addColorStop(0.10, '#96724E');
+    sideGrad.addColorStop(0.45, '#7E5F42');
+    sideGrad.addColorStop(1, '#5E4832');
   }
 
   /* ---- the street -------------------------------------------------------- */
+  function faceQuad(ax, az, bx, bz, y0, y1, fill) {
+    const p1 = proj(ax, y0, az), p2 = proj(bx, y0, bz), p3 = proj(bx, y1, bz), p4 = proj(ax, y1, az);
+    if (!p1 || !p2 || !p3 || !p4) return null;
+    g.fillStyle = fill;
+    g.beginPath();
+    g.moveTo(p1.x, p1.y); g.lineTo(p2.x, p2.y); g.lineTo(p3.x, p3.y); g.lineTo(p4.x, p4.y);
+    g.closePath(); g.fill();
+    return [p1, p2, p3, p4];
+  }
+
+  /* a point inside a projected quad: u along the bottom, v up the side */
+  function quadPoint(q, u, v) {
+    const bx = q[0].x + (q[1].x - q[0].x) * u;
+    const by = q[0].y + (q[1].y - q[0].y) * u;
+    const tx = q[3].x + (q[2].x - q[3].x) * u;
+    const ty = q[3].y + (q[2].y - q[3].y) * u;
+    return { x: bx + (tx - bx) * v, y: by + (ty - by) * v };
+  }
+
+  function drawSideBlocks(dist) {
+    const SPAN = BLOCK_SPAN;
+    for (let i = 0; i < BLOCKS.length; i++) {
+      const b = BLOCKS[i];
+      let z = ((b.z0 - dist) % SPAN + SPAN) % SPAN;
+      if (z > FAR_Z * 0.72) continue;               /* too far to matter */
+      const zi = z + b.d;
+      if (zi < -CAM_BACK + 90) continue;
+      const xin = b.side * b.x0;
+      const xout = b.side * (b.x0 + b.w);
+      /* the face towards the road, in shade */
+      const sideFace = faceQuad(xin, z, xin, zi, 0, b.h, shadeOf(b.col, 0.78));
+      /* the face towards the camera */
+      const front = faceQuad(xin, z, xout, z, 0, b.h, b.col);
+      /* a parapet line, and the roof if we are looking down on it */
+      if (sideFace) {
+        const a = quadPoint(sideFace, 0, 0.985), c2 = quadPoint(sideFace, 1, 0.985);
+        g.strokeStyle = 'rgba(60,34,22,0.45)'; g.lineWidth = Math.max(1, 2 * proj(xin, 0, z).s);
+        g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(c2.x, c2.y); g.stroke();
+        if (b.win) {
+          const rows = Math.max(2, Math.min(6, Math.round(b.h / 62)));
+          const colsN = Math.max(2, Math.min(5, Math.round(b.d / 42)));
+          for (let r = 0; r < rows; r++) {
+            for (let cN = 0; cN < colsN; cN++) {
+              const u0 = 0.10 + (cN / colsN) * 0.84, v0 = 0.14 + (r / rows) * 0.80;
+              const q0 = quadPoint(sideFace, u0, v0);
+              const q1 = quadPoint(sideFace, u0 + 0.11, v0 + 0.055);
+              const wq = Math.max(0.8, q1.x - q0.x), hq = Math.max(0.8, q0.y - q1.y);
+              g.fillStyle = 'rgba(38,26,20,0.72)';
+              g.fillRect(q0.x, q1.y, wq, hq);
+            }
+          }
+        }
+      }
+      if (front) {
+        const rows = Math.max(2, Math.min(6, Math.round(b.h / 62)));
+        const colsN = Math.max(2, Math.min(5, Math.round(b.w / 42)));
+        for (let r = 0; r < rows; r++) {
+          for (let cN = 0; cN < colsN; cN++) {
+            const u0 = 0.08 + (cN / colsN) * 0.84, v0 = 0.14 + (r / rows) * 0.80;
+            const q0 = quadPoint(front, u0, v0);
+            const q1 = quadPoint(front, u0 + 0.12, v0 + 0.055);
+            const wq = Math.max(0.8, q1.x - q0.x), hq = Math.max(0.8, q0.y - q1.y);
+            g.fillStyle = 'rgba(30,20,15,0.62)';
+            g.fillRect(q0.x, q1.y, wq, hq);
+          }
+        }
+        if (b.awning) {
+          const aw0 = quadPoint(front, 0.06, 0.10), aw1 = quadPoint(front, 0.94, 0.10);
+          g.strokeStyle = 'rgba(140,70,44,0.55)';
+          g.lineWidth = Math.max(1.2, 5 * proj(xin, 0, z).s);
+          g.beginPath(); g.moveTo(aw0.x, aw0.y); g.lineTo(aw1.x, aw1.y); g.stroke();
+        }
+      }
+    }
+  }
+
   function drawBackdrop(camX, dist) {
     if (skyCache) g.drawImage(skyCache.c, -skyCache.pad, -skyCache.pad, W + skyCache.pad * 2, HORIZON + skyCache.pad * 2);
+    /* the far skyline, sliding slowest of all */
+    if (BG.far) {
+      let ox = -((dist * 0.018 + camX * 0.10) % BG.farW);
+      if (ox > 0) ox -= BG.farW;
+      for (let x = ox; x < W; x += BG.farW) g.drawImage(BG.far, Math.round(x), HORIZON - BG.farH + 2);
+    }
     const TW = BG.TW;
-    /* the skyline slides a little as he changes lane, and creeps with distance */
     let ox = -((dist * 0.06 + camX * 0.22) % TW);
     if (ox > 0) ox -= TW;
     for (let x = ox; x < W; x += TW) g.drawImage(BG.strip, Math.round(x), HORIZON - BG.h);
-    /* haze where the road meets the sky */
-    const hz = g.createLinearGradient(0, HORIZON - 46, 0, HORIZON + 10);
-    hz.addColorStop(0, 'rgba(255,190,130,0)');
-    hz.addColorStop(1, 'rgba(255,190,130,0.55)');
+  }
+
+  /* the ground beside the road, then the buildings standing on it */
+  function drawGround() {
+    g.fillStyle = sideGrad || '#8A6A4A';
+    g.fillRect(0, HORIZON, W, H - HORIZON);
+    const hz = g.createLinearGradient(0, HORIZON - 40, 0, HORIZON + 26);
+    hz.addColorStop(0, 'rgba(255,186,126,0)');
+    hz.addColorStop(0.62, 'rgba(255,186,126,0.42)');
+    hz.addColorStop(1, 'rgba(255,186,126,0.30)');
     g.fillStyle = hz;
-    g.fillRect(0, HORIZON - 46, W, 56);
+    g.fillRect(0, HORIZON - 40, W, 68);
   }
 
   function roadQuad(x0, x1, z0, z1, fill) {
@@ -999,9 +1194,6 @@
   }
 
   function drawRoad(camX) {
-    /* the dirt either side, so the road is a road and not a ribbon */
-    g.fillStyle = '#8A6A4A';
-    g.fillRect(0, HORIZON, W, H - HORIZON);
     /* road surface */
     const nz = -CAM_BACK + 70, fz = FAR_Z;
     const nA = proj(-ROAD_HALF, 0, nz), nB = proj(ROAD_HALF, 0, nz);
@@ -1050,6 +1242,14 @@
     if (w < 2) return;
     g.save();
     g.translate(x, y);
+    /* it sits on the tarmac: a soft contact shadow first */
+    const shw = w * 0.62, shh = Math.max(1.6, h * 0.11);
+    const sh = g.createRadialGradient(0, 0, 0, 0, 0, shw);
+    sh.addColorStop(0, 'rgba(26,17,12,0.42)');
+    sh.addColorStop(0.7, 'rgba(26,17,12,0.20)');
+    sh.addColorStop(1, 'rgba(26,17,12,0)');
+    g.fillStyle = sh;
+    g.beginPath(); g.ellipse(0, 1, shw, shh, 0, 0, 7); g.fill();
     if (o.type === 'tuktuk') {
       g.fillStyle = '#3E7A4A';
       g.beginPath();
@@ -1132,6 +1332,22 @@
         g.fillRect(-w / 2 + (i * w) / 6, -h, w / 6 + 0.5, h * 0.30);
       }
     }
+    /* the same sun as the buildings: right flank catches it, left flank falls dark */
+    const boxy = o.type === 'cart' || o.type === 'bus' || o.type === 'handcart' || o.type === 'barrier';
+    if (boxy) {
+      g.fillStyle = 'rgba(26,16,10,0.30)';
+      g.fillRect(-w / 2, -h, w * 0.26, h);
+      g.fillStyle = 'rgba(255,238,198,0.16)';
+      g.fillRect(w * 0.34, -h, w * 0.16, h);
+      g.fillStyle = 'rgba(255,238,198,0.22)';
+      g.fillRect(-w / 2, -h, w, Math.max(1, h * 0.045));
+    }
+    /* everything goes darker where it meets the road */
+    const cg = g.createLinearGradient(0, -h * 0.30, 0, 0);
+    cg.addColorStop(0, 'rgba(22,14,9,0)');
+    cg.addColorStop(1, 'rgba(22,14,9,0.34)');
+    g.fillStyle = cg;
+    g.fillRect(-w / 2, -h * 0.30, w, h * 0.30);
     g.restore();
   }
 
@@ -1212,151 +1428,325 @@
   }
 
   /* ---- him, from behind -------------------------------------------------- */
+  /* ------------------------------------------------------------------------
+     the runner, seen from behind.
+     Two-bone legs with a knee that folds, elbows that bend, a garment that
+     swings with the stride, and the low sun rimming his right side. All code.
+     ---------------------------------------------------------------------- */
+  const RIG = { hip: 0.445, knee: 0.235, ankle: 0.032, shoulder: 0.715, head: 0.852 };
+
+  function shadeOf(c, k) {
+    if (typeof c !== 'string' || c.charAt(0) !== '#' || c.length < 7) return c;
+    const n = parseInt(c.slice(1, 7), 16);
+    const r = Math.min(255, Math.round(((n >> 16) & 255) * k));
+    const gg = Math.min(255, Math.round(((n >> 8) & 255) * k));
+    const b = Math.min(255, Math.round((n & 255) * k));
+    return 'rgb(' + r + ',' + gg + ',' + b + ')';
+  }
+
+  function limb(x1, y1, x2, y2, wid, col) {
+    g.strokeStyle = col; g.lineWidth = wid; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  }
+
   function drawRunnerBack(x, feetY, s, ch, st) {
-    const h = 58 * s;
-    const w = 26 * s;
-    const run = st.pose === 'run';
+    const B = ch.build || {};
+    const h = 58 * s * (B.h || 1);
+    const w = 26 * s * (B.w || 1);
+    const pose = st.pose || 'run';
     const ph = st.phase || 0;
-    const swing = run ? Math.sin(ph) : 0;
-    const lift = run ? Math.cos(ph) : 0;
+    const air = pose === 'jump';
+    const slide = pose === 'slide';
+    const idle = pose === 'idle';
+    const top = ch.top || ch.galabeya || '#3E6FA8';
+    const topDark = ch.topDark || ch.galabeyaDark || shadeOf(top, 0.82);
+    const bottom = ch.bottom || ch.trouser || '#8FA0B4';
+    const skin = ch.skin || '#C98A5B';
+    const hair = ch.hair || '#2A211C';
+    const shoe = ch.shoe || '#2A211C';
+    const RIM = 'rgba(255,188,118,0.42)';
+    const shade = 'rgba(28,14,9,0.16)';
 
     g.save();
     g.translate(x, feetY);
     if (st.tilt) g.rotate(st.tilt);
 
-    /* shadow */
-    g.fillStyle = 'rgba(40,26,16,0.28)';
-    g.beginPath(); g.ellipse(0, 2, w * 0.85, w * 0.34, 0, 0, 7); g.fill();
+    /* the pool of shade he stands in, soft at the edges */
+    const sw = (slide ? w * 2.0 : w * 1.05);
+    const sg = g.createRadialGradient(0, 0, 1, 0, 0, sw);
+    sg.addColorStop(0, 'rgba(22,12,7,0.40)');
+    sg.addColorStop(0.55, 'rgba(22,12,7,0.20)');
+    sg.addColorStop(1, 'rgba(22,12,7,0)');
+    g.fillStyle = sg;
+    g.beginPath(); g.ellipse(0, 1.5 * s, sw, sw * 0.40, 0, 0, 7); g.fill();
 
-    if (st.pose === 'slide') {
-      /* low, long and to one side: from behind, a slide has to read as a shape
-         lying on the road, not as the running shape squashed flat */
+    /* ------------------------------------------------------------- sliding */
+    if (slide) {
       const sy = h * 0.30;
-      /* a streak of dust trailing behind him */
-      g.fillStyle = 'rgba(240,224,192,0.35)';
+      g.fillStyle = 'rgba(240,224,192,0.30)';
       for (let i = 0; i < 3; i++) {
-        g.beginPath(); g.ellipse(-w * (0.30 + i * 0.34), -sy * 0.30, w * (0.34 - i * 0.07), sy * (0.30 - i * 0.05), 0, 0, 7); g.fill();
+        g.beginPath(); g.ellipse(-w * (0.34 + i * 0.36), -sy * 0.26, w * (0.36 - i * 0.08), sy * (0.30 - i * 0.05), 0, 0, 7); g.fill();
       }
-      /* the leg he is sliding on, out in front of him and to the right */
-      g.fillStyle = ch.trouser;
+      /* the leg he rides on, out in front and to his right */
+      g.fillStyle = bottom;
       g.beginPath();
-      g.moveTo(w * 0.06, -sy * 0.95);
-      g.lineTo(w * 0.30, -sy * 0.72);
-      g.lineTo(w * 0.92, -sy * 0.20);
-      g.lineTo(w * 0.86, -sy * 0.02);
-      g.lineTo(w * 0.20, -sy * 0.44);
-      g.closePath(); g.fill();
-      /* the tucked leg */
+      g.moveTo(w * 0.06, -sy * 0.95); g.lineTo(w * 0.30, -sy * 0.72);
+      g.lineTo(w * 0.94, -sy * 0.20); g.lineTo(w * 0.88, -sy * 0.02);
+      g.lineTo(w * 0.20, -sy * 0.44); g.closePath(); g.fill();
+      g.fillStyle = shadeOf(bottom, 0.86);
       g.beginPath();
-      g.moveTo(-w * 0.24, -sy * 0.92);
-      g.lineTo(w * 0.02, -sy * 0.78);
-      g.lineTo(-w * 0.04, -sy * 0.18);
-      g.lineTo(-w * 0.30, -sy * 0.30);
-      g.closePath(); g.fill();
-      /* shoes */
-      g.fillStyle = '#2A211C';
-      g.beginPath(); g.ellipse(w * 0.90, -sy * 0.12, w * 0.16, sy * 0.15, -0.15, 0, 7); g.fill();
-      g.beginPath(); g.ellipse(-w * 0.20, -sy * 0.20, w * 0.13, sy * 0.13, 0, 0, 7); g.fill();
-      /* the galabeya, riding up over the hips */
-      g.fillStyle = ch.galabeya;
+      g.moveTo(-w * 0.24, -sy * 0.92); g.lineTo(w * 0.02, -sy * 0.78);
+      g.lineTo(-w * 0.04, -sy * 0.18); g.lineTo(-w * 0.30, -sy * 0.30); g.closePath(); g.fill();
+      g.fillStyle = shoe;
+      g.beginPath(); g.ellipse(w * 0.92, -sy * 0.12, w * 0.17, sy * 0.16, -0.15, 0, 7); g.fill();
+      g.beginPath(); g.ellipse(-w * 0.20, -sy * 0.20, w * 0.14, sy * 0.14, 0, 0, 7); g.fill();
+      /* the garment riding up over the hips */
+      const gg = g.createLinearGradient(-w * 0.5, -sy * 1.6, w * 0.6, -sy * 0.6);
+      gg.addColorStop(0, topDark); gg.addColorStop(0.55, top); gg.addColorStop(1, shadeOf(top, 1.08));
+      g.fillStyle = gg;
       g.beginPath();
-      g.moveTo(-w * 0.44, -sy * 1.55);
-      g.lineTo(w * 0.40, -sy * 1.62);
-      g.lineTo(w * 0.58, -sy * 0.72);
-      g.lineTo(-w * 0.56, -sy * 0.62);
-      g.closePath(); g.fill();
-      g.fillStyle = ch.galabeyaDark;
-      g.fillRect(-w * 0.56, -sy * 0.86, w * 1.14, sy * 0.16);
-      /* one arm thrown back for balance, one braced on the road */
-      g.strokeStyle = ch.skin; g.lineCap = 'round';
-      g.lineWidth = w * 0.20;
-      g.beginPath(); g.moveTo(-w * 0.34, -sy * 1.48); g.lineTo(-w * 0.78, -sy * 0.92); g.stroke();
-      g.beginPath(); g.moveTo(w * 0.34, -sy * 1.44); g.lineTo(w * 0.66, -sy * 0.60); g.stroke();
-      /* the bread bag, still in his hand, because he is not dropping the bread */
-      g.fillStyle = 'rgba(247,242,228,0.95)';
-      g.beginPath(); g.ellipse(-w * 0.80, -sy * 0.86, w * 0.16, w * 0.20, -0.3, 0, 7); g.fill();
+      g.moveTo(-w * 0.46, -sy * 1.58); g.lineTo(w * 0.42, -sy * 1.64);
+      g.lineTo(w * 0.60, -sy * 0.70); g.lineTo(-w * 0.58, -sy * 0.60); g.closePath(); g.fill();
+      g.fillStyle = topDark;
+      g.fillRect(-w * 0.58, -sy * 0.86, w * 1.18, sy * 0.15);
+      /* one arm back for balance, one braced on the road */
+      limb(-w * 0.34, -sy * 1.48, -w * 0.80, -sy * 0.90, w * 0.20, shadeOf(skin, 0.86));
+      limb(w * 0.34, -sy * 1.44, w * 0.68, -sy * 0.58, w * 0.20, skin);
+      /* the bag of bread, still in his hand */
+      if (ch.prop === 'bread') {
+        g.fillStyle = 'rgba(247,242,228,0.95)';
+        g.beginPath(); g.ellipse(-w * 0.82, -sy * 0.84, w * 0.17, w * 0.21, -0.3, 0, 7); g.fill();
+        g.strokeStyle = 'rgba(255,214,150,0.5)'; g.lineWidth = 1.6 * s;
+        g.beginPath(); g.ellipse(-w * 0.82, -sy * 0.84, w * 0.17, w * 0.21, -0.3, 0, 7); g.stroke();
+      }
       /* head up, looking where he is going */
-      g.fillStyle = ch.skin;
+      g.fillStyle = skin;
       g.beginPath(); g.arc(0, -sy * 1.92, h * 0.13, 0, 7); g.fill();
-      g.fillStyle = ch.hair;
-      g.beginPath(); g.arc(0, -sy * 1.95, h * 0.137, Math.PI * 1.02, Math.PI * 1.98); g.fill();
-      g.fillRect(-h * 0.135, -sy * 1.99, h * 0.27, h * 0.05);
+      headwearBack(ch, hair, topDark, 0, -sy * 1.95, h * 0.135, s);
       g.restore();
       return;
     }
 
-    const air = st.pose === 'jump';
-    const legSwing = air ? 0.5 : swing;
+    /* --------------------------------------------------------------- legs */
+    const bob = (air || idle) ? 0 : Math.abs(Math.sin(ph)) * h * 0.020;
+    g.translate(0, -bob);
+    const hipY = -h * RIG.hip;
+    const shY = -h * RIG.shoulder;
+    const legCol = ch.garment === 'shirt' ? skin : bottom;
 
-    /* legs */
-    const legW = w * 0.30;
-    const legH = h * (air ? 0.30 : 0.42);
     for (let i = 0; i < 2; i++) {
       const dir = i ? 1 : -1;
-      const off = dir * w * 0.22 + legSwing * dir * w * 0.16;
-      const len = legH * (air ? (i ? 1.15 : 0.85) : (1 + lift * dir * 0.10));
-      g.fillStyle = ch.trouser;
+      const a = ph + (i ? Math.PI : 0);
+      const sw2 = air ? (i ? 0.55 : -0.45) : idle ? 0 : Math.sin(a) * 0.85;
+      const lift = air ? (i ? 0.95 : 0.20) : idle ? 0 : Math.max(0, Math.cos(a));
+      const hipX = dir * w * 0.19;
+      const kneeX = hipX + sw2 * w * 0.15;
+      const kneeYY = -h * RIG.knee + h * 0.070 * lift;
+      const ankX = kneeX + sw2 * w * 0.11 - dir * w * 0.03;
+      const ankYY = -h * RIG.ankle + h * 0.185 * lift;
+      const lw = w * (0.235 - 0.040 * lift);
+      const col = i ? legCol : shadeOf(legCol, 0.84);
+      limb(hipX, hipY, kneeX, kneeYY, lw, col);
+      limb(kneeX, kneeYY, ankX, ankYY, lw * 0.86, col);
+      /* the shoe, sole towards the camera when the foot is up */
+      g.fillStyle = i ? shoe : shadeOf(shoe, 0.78);
       g.beginPath();
-      g.moveTo(off - legW / 2, -legH);
-      g.lineTo(off + legW / 2, -legH);
-      g.lineTo(off + legW * 0.42, 0);
-      g.lineTo(off - legW * 0.42, 0);
-      g.closePath(); g.fill();
-      g.fillStyle = '#2A211C';
-      g.fillRect(off - legW * 0.52, -h * 0.045, legW * 1.04, h * 0.055);
+      g.ellipse(ankX, ankYY + h * 0.004, lw * 0.70, lw * 0.30 * (1 + lift * 1.1), 0, 0, 7);
+      g.fill();
+      if (lift > 0.35) {
+        g.fillStyle = 'rgba(240,232,214,0.55)';
+        g.beginPath(); g.ellipse(ankX, ankYY + h * 0.008, lw * 0.34, lw * 0.20 * lift, 0, 0, 7); g.fill();
+      }
     }
 
-    /* galabeya: a wedge that widens at the hem */
-    g.fillStyle = ch.galabeya;
-    g.beginPath();
-    g.moveTo(-w * 0.34, -h * 0.40);
-    g.lineTo(w * 0.34, -h * 0.40);
-    g.lineTo(w * 0.52, -h * 0.14);
-    g.lineTo(-w * 0.52, -h * 0.14);
-    g.closePath(); g.fill();
-    g.fillStyle = ch.galabeyaDark;
-    g.fillRect(-w * 0.52, -h * 0.17, w * 1.04, h * 0.035);
+    /* ------------------------------------------------------------- garment */
+    const sw0 = w * 0.355 * (1 + 0.05 * Math.cos(ph));
+    const shl = -sw0, shr = sw0;
+    const hemX = Math.sin(ph) * w * 0.055;
+    const hemY = -h * (ch.garment === 'shirt' ? 0.31 : ch.garment === 'suit' ? 0.40 : 0.335);
+    const hemW = w * (ch.garment === 'galabeya' ? 0.50 : 0.44);
 
-    /* arms, swinging opposite the legs */
-    const armW = w * 0.19;
-    for (let i = 0; i < 2; i++) {
-      const dir = i ? 1 : -1;
-      const sw = air ? dir * 0.9 : -legSwing * dir;
-      g.strokeStyle = ch.skin;
-      g.lineWidth = armW;
-      g.lineCap = 'round';
+    const grd = g.createLinearGradient(shl, shY, shr, hemY);
+    grd.addColorStop(0, shadeOf(top, 0.80));
+    grd.addColorStop(0.42, top);
+    grd.addColorStop(1, shadeOf(top, 1.06));
+    g.fillStyle = grd;
+    g.beginPath();
+    g.moveTo(shl, shY);
+    g.quadraticCurveTo(0, shY - h * 0.028, shr, shY);
+    g.lineTo(hemW + hemX, hemY);
+    g.quadraticCurveTo(hemX, hemY + h * 0.022, -hemW + hemX, hemY);
+    g.closePath(); g.fill();
+
+    /* folds down the back, and the darker side away from the sun */
+    g.fillStyle = 'rgba(20,10,6,0.13)';
+    g.beginPath();
+    g.moveTo(shl, shY);
+    g.quadraticCurveTo(shl * 1.05, shY + (hemY - shY) * 0.5, -hemW + hemX, hemY);
+    g.lineTo(-hemW + hemX, hemY + h * 0.02);
+    g.lineTo(shl * 0.2, shY + h * 0.02);
+    g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(20,10,6,0.16)'; g.lineWidth = 1.4 * s;
+    for (let i = -1; i <= 1; i += 2) {
       g.beginPath();
-      g.moveTo(dir * w * 0.38, -h * 0.66);
-      g.lineTo(dir * w * 0.46 + sw * w * 0.12, -h * 0.44 - Math.abs(sw) * h * 0.05);
+      g.moveTo(i * w * 0.10, shY + h * 0.06);
+      g.quadraticCurveTo(i * w * 0.16 + hemX * 0.5, (shY + hemY) * 0.5, i * w * 0.20 + hemX, hemY - h * 0.02);
       g.stroke();
     }
+    /* waist band / hem band */
+    g.fillStyle = topDark;
+    g.fillRect(-hemW + hemX, hemY - h * 0.012, hemW * 2, h * 0.030);
 
-    /* the bread bag, in his left hand, because that is the whole story */
-    if (ch.prop === 'bread') {
-      const bx = -w * 0.52, by = -h * 0.42;
-      g.fillStyle = 'rgba(247,242,228,0.95)';
-      g.beginPath(); g.ellipse(bx, by, w * 0.16, w * 0.20, -0.2, 0, 7); g.fill();
-      g.strokeStyle = 'rgba(180,150,110,0.9)'; g.lineWidth = 1.4 * s;
-      g.beginPath(); g.moveTo(bx, by - w * 0.18); g.lineTo(bx + w * 0.06, by - w * 0.30); g.stroke();
+    /* ---------------------------------------------------------------- arms */
+    const handPos = [null, null];
+    for (let i = 0; i < 2; i++) {
+      const dir = i ? 1 : -1;
+      const a = ph + (i ? 0 : Math.PI);
+      const sw3 = air ? dir * 0.75 : idle ? dir * 0.06 : Math.sin(a) * 0.80;
+      const shx = dir * w * 0.34, shy = shY + h * 0.022;
+      const elx = shx + dir * w * 0.07 + sw3 * w * 0.09;
+      const ely = shy + h * 0.145;
+      const hnx = elx + sw3 * w * 0.17;
+      const hny = ely + h * 0.125 - Math.abs(sw3) * h * 0.03;
+      const aw = w * 0.155;
+      const col = i ? skin : shadeOf(skin, 0.84);
+      limb(shx, shy, elx, ely, aw, col);
+      limb(elx, ely, hnx, hny, aw * 0.90, col);
+      g.fillStyle = col;
+      g.beginPath(); g.arc(hnx, hny, aw * 0.50, 0, 7); g.fill();
+      handPos[i] = { x: hnx, y: hny };
     }
 
-    /* neck, head, hair from the back */
-    g.fillStyle = ch.skin;
-    g.fillRect(-w * 0.13, -h * 0.72, w * 0.26, h * 0.08);
-    g.beginPath(); g.arc(0, -h * 0.80, h * 0.135, 0, 7); g.fill();
-    g.fillStyle = ch.hair;
-    /* a full cap of hair from behind, not a band across the skull */
-    g.beginPath();
-    g.ellipse(0, -h * 0.845, h * 0.145, h * 0.115, 0, Math.PI, 0);
-    g.lineTo(h * 0.145, -h * 0.80);
-    g.lineTo(-h * 0.145, -h * 0.80);
-    g.closePath(); g.fill();
-    /* the ears catch the light */
-    g.fillStyle = 'rgba(0,0,0,0.10)';
-    g.beginPath(); g.arc(-h * 0.13, -h * 0.79, h * 0.035, 0, 7); g.fill();
-    g.beginPath(); g.arc(h * 0.13, -h * 0.79, h * 0.035, 0, 7); g.fill();
+    /* ---------------------------------------------------------------- props */
+    if (ch.prop === 'bread' && handPos[0]) {
+      const bx = handPos[0].x - w * 0.06, by = handPos[0].y + w * 0.10;
+      g.fillStyle = 'rgba(238,228,206,0.96)';
+      g.beginPath();
+      g.moveTo(bx - w * 0.13, by - w * 0.12);
+      g.quadraticCurveTo(bx - w * 0.19, by + w * 0.16, bx, by + w * 0.20);
+      g.quadraticCurveTo(bx + w * 0.19, by + w * 0.16, bx + w * 0.13, by - w * 0.12);
+      g.closePath(); g.fill();
+      /* the bread showing through the plastic */
+      g.fillStyle = 'rgba(214,168,96,0.55)';
+      g.beginPath(); g.ellipse(bx, by + w * 0.02, w * 0.085, w * 0.105, 0.1, 0, 7); g.fill();
+      /* the knot */
+      g.fillStyle = 'rgba(246,240,226,0.98)';
+      g.beginPath(); g.ellipse(bx + w * 0.01, by - w * 0.15, w * 0.055, w * 0.035, -0.3, 0, 7); g.fill();
+    }
+    if (ch.prop === 'schoolbag') {
+      const by = shY + h * 0.20;
+      g.fillStyle = '#2F5D8A';
+      roundRect(-w * 0.32, by, w * 0.64, h * 0.27, w * 0.10); g.fill();
+      g.strokeStyle = 'rgba(20,10,6,0.25)'; g.lineWidth = 1.4 * s;
+      roundRect(-w * 0.32, by, w * 0.64, h * 0.27, w * 0.10); g.stroke();
+      g.fillStyle = 'rgba(20,10,6,0.18)';
+      roundRect(-w * 0.30, by + h * 0.17, w * 0.60, h * 0.09, w * 0.06); g.fill();
+      g.strokeStyle = '#24476B'; g.lineWidth = w * 0.07;
+      g.beginPath(); g.moveTo(-w * 0.26, by + h * 0.02); g.lineTo(-w * 0.18, shY + h * 0.02); g.stroke();
+      g.beginPath(); g.moveTo(w * 0.26, by + h * 0.02); g.lineTo(w * 0.18, shY + h * 0.02); g.stroke();
+    }
+
+    /* ----------------------------------------------------------------- head */
+    const hcy = -h * RIG.head;
+    const hcx = Math.sin(ph) * w * 0.018;
+    g.fillStyle = shadeOf(skin, 0.92);
+    g.fillRect(-w * 0.095, -h * 0.775, w * 0.19, h * 0.055);
+    g.fillStyle = skin;
+    g.beginPath(); g.arc(hcx, hcy, h * 0.083, 0, 7); g.fill();
+    g.fillStyle = 'rgba(20,10,6,0.12)';
+    g.beginPath(); g.arc(hcx - h * 0.02, hcy + h * 0.01, h * 0.083, Math.PI * 0.15, Math.PI * 0.85); g.fill();
+    headwearBack(ch, hair, topDark, hcx, hcy, h * 0.085, s);
+
+    /* the corn tray, balanced on his head: the shape you see coming */
+    if (ch.prop === 'tray') {
+      const r0 = h * 0.085;
+      const ty = hcy - r0 * 1.16;
+      g.fillStyle = '#B98B4B';
+      g.beginPath(); g.ellipse(hcx, ty + w * 0.05, w * 0.60, w * 0.15, 0, 0, 7); g.fill();
+      g.fillStyle = '#D9A64E';
+      g.beginPath(); g.ellipse(hcx, ty, w * 0.60, w * 0.15, 0, 0, 7); g.fill();
+      for (let i = -1; i <= 1; i++) {
+        g.fillStyle = i ? '#E8C15A' : '#F0D27A';
+        g.beginPath(); g.arc(hcx + i * w * 0.27, ty - w * 0.035, w * 0.095, 0, 7); g.fill();
+      }
+    }
+
+    /* the sun catches his right edge (not through a cap or a hijab) */
+    g.strokeStyle = RIM; g.lineWidth = 1.6 * s; g.lineCap = 'round';
+    if (!ch.head || ch.head === 'hair' || ch.head === 'bald') {
+      g.beginPath(); g.arc(hcx, hcy, h * 0.083, -Math.PI * 0.42, Math.PI * 0.10); g.stroke();
+    }
+    g.beginPath(); g.moveTo(shr * 0.98, shY + h * 0.03); g.lineTo(hemW * 0.92 + hemX, hemY - h * 0.02); g.stroke();
 
     g.restore();
+  }
+
+  function roundRect(x, y, w2, h2, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.lineTo(x + w2 - r, y); g.quadraticCurveTo(x + w2, y, x + w2, y + r);
+    g.lineTo(x + w2, y + h2 - r); g.quadraticCurveTo(x + w2, y + h2, x + w2 - r, y + h2);
+    g.lineTo(x + r, y + h2); g.quadraticCurveTo(x, y + h2, x, y + h2 - r);
+    g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y);
+    g.closePath();
+  }
+
+  /* what is on his head, seen from behind: the silhouette is the character */
+  function headwearBack(ch, hair, cloth, hcx, hcy, r, s) {
+    const kind = ch.head || 'hair';
+    if (kind === 'hair') {
+      /* from behind you mostly see hair, with the nape showing under it */
+      g.fillStyle = hair;
+      g.beginPath(); g.ellipse(hcx, hcy - r * 0.05, r * 1.02, r * 1.00, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,196,120,0.14)';
+      g.beginPath(); g.ellipse(hcx + r * 0.32, hcy - r * 0.40, r * 0.40, r * 0.32, 0.35, 0, 7); g.fill();
+      g.fillStyle = 'rgba(20,10,6,0.16)';
+      g.beginPath(); g.ellipse(hcx - r * 0.30, hcy + r * 0.34, r * 0.52, r * 0.34, -0.2, 0, 7); g.fill();
+    } else if (kind === 'cap') {
+      g.fillStyle = ch.accent || '#C7462F';
+      g.beginPath(); g.ellipse(hcx, hcy - r * 0.12, r * 1.06, r * 0.96, 0, Math.PI, 0); g.fill();
+      g.fillRect(hcx - r * 1.06, hcy - r * 0.16, r * 2.12, r * 0.30);
+      g.fillStyle = 'rgba(20,10,6,0.22)';
+      g.fillRect(hcx - r * 1.06, hcy + r * 0.02, r * 2.12, r * 0.12);
+      /* the button on top */
+      g.fillStyle = shadeOf(ch.accent || '#C7462F', 0.78);
+      g.beginPath(); g.arc(hcx, hcy - r * 0.98, r * 0.16, 0, 7); g.fill();
+    } else if (kind === 'towel') {
+      g.fillStyle = ch.accent || '#E8DCC0';
+      roundRect(hcx - r * 1.05, hcy - r * 1.10, r * 2.10, r * 0.72, r * 0.30); g.fill();
+      g.fillStyle = 'rgba(20,10,6,0.14)';
+      roundRect(hcx - r * 1.05, hcy - r * 0.66, r * 2.10, r * 0.22, r * 0.10); g.fill();
+      /* the knot at the back */
+      g.fillStyle = shadeOf(ch.accent || '#E8DCC0', 0.86);
+      g.beginPath(); g.ellipse(hcx + r * 0.55, hcy - r * 0.78, r * 0.30, r * 0.22, 0.5, 0, 7); g.fill();
+    } else if (kind === 'hijab') {
+      g.fillStyle = cloth;
+      g.beginPath();
+      g.ellipse(hcx, hcy - r * 0.05, r * 1.20, r * 1.16, 0, Math.PI * 0.98, Math.PI * 2.02);
+      g.lineTo(hcx + r * 1.28, hcy + r * 1.5);
+      g.quadraticCurveTo(hcx, hcy + r * 1.9, hcx - r * 1.28, hcy + r * 1.5);
+      g.closePath(); g.fill();
+      g.fillStyle = 'rgba(20,10,6,0.14)';
+      g.beginPath(); g.ellipse(hcx - r * 0.45, hcy + r * 0.55, r * 0.55, r * 0.85, -0.2, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,196,120,0.12)';
+      g.beginPath(); g.ellipse(hcx + r * 0.55, hcy - r * 0.45, r * 0.42, r * 0.55, 0.3, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,196,140,0.34)'; g.lineWidth = 1.5 * s;
+      g.beginPath(); g.ellipse(hcx, hcy - r * 0.05, r * 1.20, r * 1.16, 0, -Math.PI * 0.34, Math.PI * 0.02); g.stroke();
+      /* the drape folds over the shoulder */
+      g.strokeStyle = 'rgba(20,10,6,0.16)'; g.lineWidth = 1.2 * s;
+      g.beginPath(); g.moveTo(hcx + r * 0.95, hcy + r * 0.85); g.quadraticCurveTo(hcx + r * 0.6, hcy + r * 1.4, hcx + r * 0.2, hcy + r * 1.62); g.stroke();
+    } else if (kind === 'taqiyah') {
+      g.fillStyle = '#F3EEE2';
+      g.beginPath(); g.ellipse(hcx, hcy - r * 0.28, r * 0.95, r * 0.62, 0, Math.PI, 0); g.fill();
+      g.strokeStyle = 'rgba(20,10,6,0.14)'; g.lineWidth = 1.2 * s;
+      g.beginPath(); g.ellipse(hcx, hcy - r * 0.28, r * 0.95, r * 0.62, 0, Math.PI, 0); g.stroke();
+      g.fillStyle = hair;
+      g.beginPath(); g.ellipse(hcx, hcy + r * 0.05, r * 0.99, r * 0.40, 0, 0, Math.PI); g.fill();
+    } else {
+      /* bald, with the sun on it */
+      g.fillStyle = 'rgba(255,200,140,0.18)';
+      g.beginPath(); g.arc(hcx + r * 0.2, hcy - r * 0.4, r * 0.5, 0, 7); g.fill();
+    }
   }
 
   /* ==========================================================================
@@ -1368,10 +1758,10 @@
     time: 0, dist: 0, meters: 0, coins: 0, gap: 1, speed: 0,
     introT: 0, catchT: 0, hitStop: 0, slowMo: 1, flash: 0,
     paused: false, prevBestMeters: 0, newBest: false, runCoins: 0,
-    camX: 0, camShake: 0,
+    camX: 0, camShake: 0, camLean: 0, camBob: 0, prevX: null,
     player: {
       lane: 0, x: 0, y: 0, vy: 0, grounded: true, coyote: 0,
-      slideT: 0, slideCd: 0, pose: 'run', phase: 0, tilt: 0, hurtT: 0
+      slideT: 0, slideCd: 0, pose: 'run', phase: 0, tilt: 0, hurtT: 0, lastStep: 0
     },
     ents: [], spawnZ: 0, spawnGap: 900, sandwichZ: 0,
     dust: [], floats: [], hint: '', hintT: 0
@@ -1401,15 +1791,15 @@
     G.introT = 0;
     G.time = 0; G.dist = 0; G.meters = 0; G.coins = 0; G.gap = 1;
     G.speed = T3.startSpeed * 0.5;
-    G.ents = []; G.dust = []; G.floats = [];
+    G.ents = []; G.dust = []; G.floats = []; G.clean = 0; G.cleanCd = 0;
     G.nextSpawn = 700; G.spawnGap = 820; G.nextSandwich = 2400;
     G.catchT = 0; G.flash = 0; G.hitStop = 0; G.slowMo = 1;
     G.paused = false; G.newBest = false; G.runCoins = 0;
     G.prevBestMeters = Save.data.bestMeters || 0;
-    G.camX = 0; G.camShake = 0;
+    G.camX = 0; G.camShake = 0; G.camLean = 0; G.camBob = 0; G.prevX = null;
     const p = G.player;
     p.lane = 0; p.x = 0; p.y = 0; p.vy = 0; p.grounded = true; p.coyote = 0;
-    p.slideT = 0; p.slideCd = 0; p.pose = 'run'; p.phase = 0; p.tilt = 0; p.hurtT = 0;
+    p.slideT = 0; p.slideCd = 0; p.pose = 'run'; p.phase = 0; p.tilt = 0; p.hurtT = 0; p.lastStep = 0;
     In.clear();
     Save.data.runs = (Save.data.runs || 0) + 1;
     Save.save();
@@ -1573,8 +1963,19 @@
     /* run cycle */
     const pace = Math.max(G.speed, 120) / 34;
     p.phase += dt * pace;
+    /* a footfall on every half turn of the stride */
+    if (p.pose === 'run' && p.grounded) {
+      const idx = Math.floor(p.phase / Math.PI);
+      if (idx !== p.lastStep) { p.lastStep = idx; Sound.sfxStep && Sound.sfxStep(idx & 1, G.speed); }
+    }
     /* camera follows the lane a little */
     G.camX = lerp(G.camX, p.x * 0.45, 1 - Math.pow(0.002, dt));
+    /* a chase camera is held by a hand: it leans into a lane change and bobs with the stride */
+    const vx = G.prevX === null ? 0 : (p.x - G.prevX) / Math.max(dt, 1 / 240);
+    G.prevX = p.x;
+    G.camLean = lerp(G.camLean, clamp(vx * 0.016, -4.2, 4.2), 1 - Math.pow(0.006, dt));
+    const bobT = p.pose === 'run' && p.grounded ? Math.sin(p.phase * 2) : 0;
+    G.camBob = lerp(G.camBob, bobT * (0.7 + Math.min(G.speed, 900) / 900), 1 - Math.pow(0.02, dt));
   }
 
   function updateEnts(dt) {
@@ -1584,6 +1985,10 @@
       const o = G.ents[i];
       o.z -= G.speed * dt;
       o.t += dt;
+      if (!o.passed && o.z < -85 && !o.hit && TRAFFIC[o.type] && TRAFFIC[o.type].kind) {
+        o.passed = true;
+        if (G.cleanCd <= 0) { G.clean = (G.clean || 0) + 1; Sound.sfxClean && Sound.sfxClean(G.clean); G.cleanCd = 1.0; }
+      }
       if (o.z < -520) { G.ents.splice(i, 1); continue; }
 
       if (o.type === 'coin' || o.type === 'sandwich') {
@@ -1626,6 +2031,7 @@
     G.dist += G.speed * dt;
     G.meters = metersOf(G.dist);
     G.gap -= (T3.gapA + T3.gapB * G.time) * dt;
+    if (G.cleanCd > 0) G.cleanCd -= dt;
     if (G.gap <= 0) { G.gap = 0; caught(); return; }
 
     stepPlayer(dt);
@@ -1675,8 +2081,15 @@
     const shake = G.camShake > 0.1 ? rnd(-G.camShake, G.camShake) : 0;
     g.save();
     if (shake) g.translate(shake * 0.5, shake * 0.35);
+    if (G.camLean || G.camBob) {
+      g.translate(W / 2 - G.camLean, H * 0.60 + G.camBob);
+      g.rotate(-G.camLean * 0.0016);
+      g.translate(-W / 2, -H * 0.60);
+    }
 
     drawBackdrop(G.camX, G.dist);
+    drawGround();
+    drawSideBlocks(G.dist);
     drawRoad(G.camX);
     drawProps(G.dist);
 
@@ -1700,10 +2113,11 @@
 
     /* him (not on the card screen: the card draws its own) */
     const pp = proj(G.player.x, G.player.y, 0);
-    if (pp && G.mode !== 'over') {
+    /* only while he is actually running: behind a menu he reads as a ghost */
+    if (pp && (G.mode === 'run' || G.mode === 'intro' || G.mode === 'catch')) {
       const hurt = G.player.hurtT > 0 ? (Math.sin(G.player.hurtT * 60) > 0 ? 0.6 : 1) : 1;
       g.globalAlpha = hurt;
-      drawRunnerBack(pp.x, pp.y, pp.s * 1.15, currentChar(), {
+      drawRunnerBack(pp.x, pp.y, pp.s * 1.34, currentChar(), {
         pose: G.player.pose, phase: G.player.phase, tilt: G.player.tilt
       });
       g.globalAlpha = 1;
@@ -1716,10 +2130,11 @@
       /* he comes up the middle, leaning to the far side of the lane
          so he never sits exactly on top of him */
       const cx = W / 2 + (G.player.lane === 0 ? (G.player.x >= 0 ? -34 : 34) : (G.player.lane > 0 ? -52 : 52));
-      const feetY = H + 40 - 30 * danger;
+      /* his feet stay on the screen: a head and shoulders cut by the edge reads as a bug */
+      const feetY = H - 10;
       g.save();
-      g.globalAlpha = 0.5 + 0.5 * danger;
-      drawChaser(0, cx, feetY, 1.05 + danger * 0.45, G.player.phase * 0.85, G.time, 1, danger > 0.62 ? 'lunge' : 'run');
+      g.globalAlpha = 0.45 + 0.55 * danger;
+      drawChaser(0, cx, feetY, 0.98 + danger * 0.34, G.player.phase * 0.85, G.time, 1, danger > 0.62 ? 'lunge' : 'run');
       g.restore();
       const gr = g.createLinearGradient(0, H - 150, 0, H);
       gr.addColorStop(0, 'rgba(40,16,10,0)');
@@ -1828,9 +2243,16 @@
     g = c2;
     const s = size / 96;
     c2.setTransform(s, 0, 0, s, 0, 0);
+    /* a warm spotlight behind him, so a dark galabeya still reads on a small card */
+    const halo = c2.createRadialGradient(48, 54, 4, 48, 56, 46);
+    halo.addColorStop(0, 'rgba(255,246,226,0.42)');
+    halo.addColorStop(0.62, 'rgba(255,238,206,0.20)');
+    halo.addColorStop(1, 'rgba(255,238,206,0)');
+    c2.fillStyle = halo;
+    c2.fillRect(0, 0, 96, 96);
     c2.fillStyle = 'rgba(255,240,210,0.10)';
     c2.beginPath(); c2.ellipse(48, 84, 26, 6, 0, 0, 7); c2.fill();
-    drawRunner(48, 82, 1.05, ch, { pose: 'idle', phase: 0.6, sx: 1, sy: 1, t: 0 });
+    drawRunnerBack(48, 92, 1.26, ch, { pose: 'idle', phase: 0, tilt: 0 });
     g = prev;
   }
 
@@ -1874,6 +2296,35 @@
       Sound.sfxTap();
       const w = $('wallet-coins');
       if (w) { w.textContent = (ch.price - d.coins) + ' جنيه كمان'; setTimeout(() => { w.textContent = Save.data.coins; }, 1400); }
+    }
+  }
+
+  /* ---- the roster on the start screen: pick him before you run ----------- */
+  function buildRoster() {
+    const host = $('roster');
+    if (!host) return;
+    host.innerHTML = '';
+    const d = Save.data;
+    for (const ch of CHARS) {
+      const unlocked = d.unlocked.indexOf(ch.id) >= 0;
+      const b = document.createElement('button');
+      b.className = 'roster-item' + (d.selected === ch.id ? ' on' : '') + (unlocked ? '' : ' locked');
+      b.setAttribute('aria-label', ch.name);
+      const cv = document.createElement('canvas');
+      cv.width = 100; cv.height = 100;
+      b.appendChild(cv);
+      const nm = document.createElement('span');
+      nm.textContent = unlocked ? ch.name : ('🔒 ' + ch.price);
+      b.appendChild(nm);
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (unlocked) {
+          if (d.selected !== ch.id) { d.selected = ch.id; Save.save(); Sound.sfxTap(); }
+          buildRoster();
+        } else showChars();
+      });
+      host.appendChild(b);
+      requestAnimationFrame(() => drawCharArt(cv, ch, 100));
     }
   }
 
@@ -1962,6 +2413,7 @@
     if (b) b.innerHTML = Save.data.bestMeters > 0
       ? 'أحسن جيم: <b>' + Save.data.bestMeters + '</b> متر · <b>' + (Save.data.best || 0) + '</b> جنيه'
       : 'لسه مفيش جيم متسجل';
+    buildRoster();
   }
 
   function showChars() {
@@ -2064,15 +2516,17 @@
     app.addEventListener('touchstart', (e) => {
       const t = e.changedTouches && e.changedTouches[0];
       if (!t) return;
-      /* A gesture that starts on a button or a screen is theirs. Cancelling the
-         touch there would swallow the click those buttons rely on. */
-      if (!taken(e.target)) e.preventDefault();
+      const onButton = taken(e.target);
       start(t.clientX, t.clientY, e.target, t.identifier);
+      /* never cancel a tap that landed on a button: the whole UI runs on the
+         click that the browser synthesises from a touch, and cancelling the
+         touch start kills it. Phones go dead, a mouse never notices. */
+      if (!onButton) e.preventDefault();
     }, { passive: false });
     app.addEventListener('touchmove', (e) => {
       const t = e.changedTouches && e.changedTouches[0];
       if (!t) return;
-      if (!st.on) return;
+      if (!st.on) return;               /* not tracking a swipe: leave the page be */
       e.preventDefault();
       if (st.id !== null && t.identifier !== st.id) return;
       move(t.clientX, t.clientY);
@@ -2100,13 +2554,7 @@
       pauseBtn.addEventListener('touchstart', onPause, { passive: false });
       pauseBtn.addEventListener('mousedown', onPause);
     }
-    /* tapping the street while paused resumes, and never jumps him */
-    const onStreet = (e) => {
-      const card = $('screen-pause');
-      if (G.paused && card && card.classList.contains('hidden')) { e.preventDefault(); G.paused = false; showHint('', 0); }
-    };
-    app.addEventListener('touchstart', onStreet, { passive: false });
-    app.addEventListener('mousedown', onStreet);
+
   }
 
   function bindScreens() {
@@ -2197,7 +2645,7 @@
     bindScreens();
     window.addEventListener('resize', () => { resize(); });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { if (G.mode === 'run') { G.paused = true; showHint('دوس تكمل', 3.0); } }
+      if (document.hidden) { if (G.mode === 'run') { autoPausedByOrientation = false; if (G.paused) G.paused = false; pauseRun(); } }
       else if (G.mode === 'run' && !G.paused) Sound.startMusic();
     });
     showStart();
@@ -2208,7 +2656,14 @@
       });
     }
     window.__RUN = {
-      version: '3.0.0',
+      version: '3.2.0',
+      /* debug: draw any character at any size, for looking closely */
+      art: (id, size) => {
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = size || 240;
+        drawCharArt(cv, charById(id), cv.width);
+        return cv.toDataURL();
+      },
       state: () => ({
         mode: G.mode, t: +G.time.toFixed(2), meters: +G.meters.toFixed(1), coins: G.coins,
         gap: +G.gap.toFixed(3), speed: Math.round(G.speed), paused: G.paused,

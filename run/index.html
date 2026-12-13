@@ -84,6 +84,8 @@
       <div class="how-row"><span class="how-key swipe"><b>↓</b></span><span>اسحب لتحت تتزحلق تحت العلامة</span></div>
     </div>
 
+    <div id="roster" class="roster"></div>
+
     <button id="btn-play" class="btn btn-primary">يلا اجري</button>
     <div class="start-foot">
       <button id="btn-chars" class="btn btn-ghost">الشخصيات</button>
@@ -92,7 +94,6 @@
     <div class="best" id="start-best"></div>
   </div>
 
-  <!-- ================= GAME OVER ================= -->
   <div id="screen-pause" class="screen screen-center hidden">
     <div class="pause-card">
       <div class="pause-title">واقف</div>
@@ -103,9 +104,10 @@
     </div>
   </div>
 
+  <!-- ================= GAME OVER ================= -->
   <div id="screen-over" class="screen screen-center hidden">
     <canvas id="over-art" class="over-art" width="300" height="200"></canvas>
-    <div class="over-title">مسكوك<span class="bang">!</span></div>
+    <div class="over-title">مسكوك!</div>
     <div class="over-line" id="over-line">هات العيش يا واد!</div>
 
     <div class="over-hero"><span id="over-meters">0</span><span class="hero-unit">متر</span></div>
