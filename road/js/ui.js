@@ -7,15 +7,13 @@ window.AD = window.AD || {};
   var AD = window.AD;
   var U = AD.util;
   var fmt = U.fmt, clamp = U.clamp;
-  var Game = AD.Game, World = AD.World, Cockpit = AD.Cockpit, Sound = AD.Sound;
+  var Game = AD.Game, Sound = AD.Sound;
   var G = Game.G;
 
   var $ = function (id) { return document.getElementById(id); };
   var app = $('app');
   var canvas = $('game');
   var ctx = canvas.getContext('2d', { alpha: false });
-  var dashCv = $('dash');
-  var dctx = dashCv.getContext('2d');
   var W = 360, H = 640, DPR = 1;
 
   var screens = {
@@ -38,14 +36,8 @@ window.AD = window.AD || {};
     canvas.height = Math.round(H * DPR);
     canvas.style.width = W + 'px';
     canvas.style.height = H + 'px';
-    dashCv.width = 1;
-    dashCv.height = 1;
-    dashCv.style.display = 'none';
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    dctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    World.resize(W, H, Game.Q.level);
-    Cockpit.layout(W, H, DPR);
-    Cockpit.fast = Game.Q.level === 0;
+    layoutControls();
     G.forceRender = true;
   }
 
@@ -76,14 +68,22 @@ window.AD = window.AD || {};
     var c = Game.city();
     Sound.setEngine(G.speed / 62, G.mode === 'play');
     var f = Math.round(G.fuel);
-    var pct = clamp(G.dist / c.target, 0, 1) * 100;
+    var pct = clamp(1 - (G.destDist || 0) / (G.legTarget || 1), 0, 1) * 100;
     if (force || pct !== lastHud.pct) { $('dist-fill').style.width = pct + '%'; lastHud.pct = pct; }
     if (force || c.id !== lastHud.city) {
       $('hud-city-name').textContent = c.name;
+      if ($('hud-country')) $('hud-country').textContent = c.country;
       $('hud-next').textContent = c.next ? '← ' + c.next : 'آخر محطة';
       lastHud.city = c.id;
     }
-    var dtxt = Math.round(G.dist) + ' / ' + fmt(c.target) + ' م';
+    var dtxt = fmt(Math.round(G.destDist || 0)) + ' م للمحل';
+    if (force || f !== lastHud.fuel) {
+      var ff = $('fuel-fill'), fp = $('fuel-pct'), hf = $('hud-fuel');
+      if (ff) ff.style.width = f + '%';
+      if (fp) fp.textContent = f + '%';
+      if (hf) hf.classList.toggle('low', f <= 25);
+      lastHud.fuel = f;
+    }
     if (force || dtxt !== lastHud.d) { $('hud-dist').textContent = dtxt; lastHud.d = dtxt; }
     var cash = fmt(G.cash);
     if (force || cash !== lastHud.cash) { $('hud-cash').textContent = cash; lastHud.cash = cash; }
@@ -121,7 +121,7 @@ window.AD = window.AD || {};
 
   function legBanner(c) {
     var el = $('leg-banner');
-    el.innerHTML = '<b>' + c.name + '</b><span>' + (c.target / 1000).toFixed(1) + ' كم · ' + c.country +
+    el.innerHTML = '<b>' + c.name + '</b><span>' + c.country +
       ' · ' + (AD.WEATHER[c.weather] || {}).label + ' · ' + c.radio.name + '</span>';
     el.classList.add('show');
     clearTimeout(legBanner.t);
@@ -743,28 +743,94 @@ window.AD = window.AD || {};
   }
 
   /* ---------------- الإدخال ---------------- */
-  var dragId = null, dragX = 0, dragU = 0, holdDir = 0;
+  /* العجلة: دايرة في الركن بتتلف بإيده، والتوجيه بيتبعها */
+  var wheel = { cx: 0, cy: 0, r: 0 };
+  var wheelDrag = null, holdDir = 0;
+
+  function layoutControls() {
+    wheel.r = Math.min(H * 0.12, W * 0.065);
+    wheel.cx = wheel.r + Math.max(12, W * 0.018);
+    wheel.cy = H - wheel.r - Math.max(8, H * 0.026);
+  }
+
+  function drawControls(c, w, h) {
+    if (G.mode !== 'play') return;
+    var ang = (G.steer || 0) * 0.85;
+    c.save();
+    c.translate(wheel.cx, wheel.cy);
+    c.fillStyle = 'rgba(0,0,0,.30)';
+    c.beginPath(); c.arc(0, 4, wheel.r * 1.01, 0, 6.3); c.fill();
+    c.rotate(ang);
+    c.lineWidth = wheel.r * 0.26;
+    c.strokeStyle = 'rgba(22,28,38,.88)';
+    c.beginPath(); c.arc(0, 0, wheel.r * 0.85, 0, 6.3); c.stroke();
+    c.lineWidth = Math.max(1.4, wheel.r * 0.05);
+    c.strokeStyle = 'rgba(186,214,240,.34)';
+    c.beginPath(); c.arc(0, 0, wheel.r * 0.99, 0, 6.3); c.stroke();
+    c.strokeStyle = 'rgba(44,52,64,.95)';
+    c.lineWidth = wheel.r * 0.12;
+    c.lineCap = 'round';
+    for (var i = 0; i < 3; i++) {
+      var a = -Math.PI / 2 + i * (Math.PI * 2 / 3);
+      c.beginPath();
+      c.moveTo(Math.cos(a) * wheel.r * 0.18, Math.sin(a) * wheel.r * 0.18);
+      c.lineTo(Math.cos(a) * wheel.r * 0.84, Math.sin(a) * wheel.r * 0.84);
+      c.stroke();
+    }
+    c.fillStyle = 'rgba(14,19,26,.96)';
+    c.beginPath(); c.arc(0, 0, wheel.r * 0.30, 0, 6.3); c.fill();
+    c.fillStyle = 'rgba(255,201,77,.92)';
+    c.beginPath(); c.arc(0, 0, wheel.r * 0.085, 0, 6.3); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.60)';
+    c.beginPath(); c.arc(0, -wheel.r * 0.60, wheel.r * 0.05, 0, 6.3); c.fill();
+    c.restore();
+  }
 
   app.addEventListener('pointerdown', function (e) {
     if (G.mode !== 'play') return;
     if (e.target.closest('button')) return;
-    dragId = e.pointerId;
-    dragX = e.clientX;
-    dragU = G.uTarget;
-    try { app.setPointerCapture(e.pointerId); } catch (err) {}
+    var dx = e.clientX - wheel.cx, dy = e.clientY - wheel.cy;
+    if (dx * dx + dy * dy <= Math.pow(wheel.r * 1.5, 2)) {
+      wheelDrag = { id: e.pointerId, a0: Math.atan2(dy, dx), s0: G.steer || 0 };
+      G.steerHeld = true;
+      try { app.setPointerCapture(e.pointerId); } catch (err) {}
+    }
   });
   app.addEventListener('pointermove', function (e) {
-    if (dragId !== e.pointerId || G.mode !== 'play') return;
-    var dx = e.clientX - dragX;
-    G.uTarget = clamp(dragU + dx / (W * 0.38), -1, 1);
+    if (!wheelDrag || wheelDrag.id !== e.pointerId || G.mode !== 'play') return;
+    var dx = e.clientX - wheel.cx, dy = e.clientY - wheel.cy;
+    var d = Math.atan2(dy, dx) - wheelDrag.a0;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    Game.steer(wheelDrag.s0 + d / 0.85);
   });
-  function endDrag(e) { if (dragId === e.pointerId) dragId = null; }
-  app.addEventListener('pointerup', endDrag);
-  app.addEventListener('pointercancel', endDrag);
+  function endWheel(e) {
+    if (wheelDrag && wheelDrag.id === e.pointerId) { wheelDrag = null; G.steerHeld = false; }
+  }
+  app.addEventListener('pointerup', endWheel);
+  app.addEventListener('pointercancel', endWheel);
+
+  /* الفرامل: زرار بيتقفل على طول ما إيده عليه */
+  (function () {
+    var btn = $('btn-brake');
+    if (!btn) return;
+    var set = function (on) {
+      return function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        Game.brake(on);
+        btn.classList.toggle('on', on);
+      };
+    };
+    btn.addEventListener('pointerdown', set(true));
+    btn.addEventListener('pointerup', set(false));
+    btn.addEventListener('pointercancel', set(false));
+    btn.addEventListener('pointerleave', set(false));
+  })();
 
   function bindHold(btn, dir) {
-    var on = function (e) { e.preventDefault(); holdDir = dir; btn.classList.add('on'); };
-    var off = function () { if (holdDir === dir) holdDir = 0; btn.classList.remove('on'); };
+    if (!btn) return;
+    var on = function (e) { e.preventDefault(); holdDir = dir; G.steerHeld = true; btn.classList.add('on'); };
+    var off = function () { if (holdDir === dir) { holdDir = 0; G.steerHeld = false; } btn.classList.remove('on'); };
     btn.addEventListener('pointerdown', on);
     btn.addEventListener('pointerup', off);
     btn.addEventListener('pointercancel', off);
@@ -772,19 +838,18 @@ window.AD = window.AD || {};
   }
   bindHold($('btn-left'), -1);
   bindHold($('btn-right'), 1);
-  $('btn-nitro').addEventListener('pointerdown', function (e) { e.preventDefault(); Game.nitroFire(); });
+  var nitroBtn = $('btn-nitro');
+  if (nitroBtn) nitroBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); Game.nitroFire(); });
 
-  /* التوجيه بالزرار بيحرك الهدف شوية كل خطوة */
   setInterval(function () {
-    if (G.mode === 'play' && holdDir !== 0) {
-      G.uTarget = clamp(G.uTarget + holdDir * 0.055, -1, 1);
-    }
+    if (G.mode === 'play' && holdDir !== 0) Game.steer((G.steer || 0) + holdDir * 0.08);
   }, 16);
 
   window.addEventListener('keydown', function (e) {
     if (G.mode === 'play') {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { holdDir = -1; e.preventDefault(); }
-      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { holdDir = 1; e.preventDefault(); }
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { holdDir = -1; G.steerHeld = true; e.preventDefault(); }
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { holdDir = 1; G.steerHeld = true; e.preventDefault(); }
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { Game.brake(true); e.preventDefault(); }
       if (e.key === ' ' || e.key === 'Shift') { Game.nitroFire(); e.preventDefault(); }
     }
     if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
@@ -794,8 +859,9 @@ window.AD = window.AD || {};
     if (e.key === 'Enter' && current === 'menu') { runStartStage = G.stage; Game.startRun(G.stage); }
   });
   window.addEventListener('keyup', function (e) {
-    if (['ArrowLeft', 'a', 'A'].indexOf(e.key) >= 0 && holdDir === -1) holdDir = 0;
-    if (['ArrowRight', 'd', 'D'].indexOf(e.key) >= 0 && holdDir === 1) holdDir = 0;
+    if (['ArrowLeft', 'a', 'A'].indexOf(e.key) >= 0 && holdDir === -1) { holdDir = 0; G.steerHeld = false; }
+    if (['ArrowRight', 'd', 'D'].indexOf(e.key) >= 0 && holdDir === 1) { holdDir = 0; G.steerHeld = false; }
+    if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') Game.brake(false);
   });
 
   /* ---------------- التوقف والرجوع ---------------- */
@@ -819,9 +885,7 @@ window.AD = window.AD || {};
   }
   function toMenu() {
     G.mode = 'menu';
-    G.position = 0; G.dist = 0; G.speed = 0; G.u = 0; G.uTarget = 0;
-    G.objects.length = 0;
-    World.setCity(Game.city());
+    G.dist = 0; G.speed = 0; G.steer = 0; G.u = 0; G.uTarget = 0;
     Sound.setEngine(0, false);
     Sound.stopMusic();
     hideArrive();
@@ -890,7 +954,6 @@ window.AD = window.AD || {};
   });
 
   document.addEventListener('visibilitychange', function () {
-    Cockpit.paintedKey = '';
     G.forceRender = true;
     if (document.hidden && G.mode === 'play') pauseGame();
   });
@@ -910,7 +973,6 @@ window.AD = window.AD || {};
 
   AD.UI = {
     ctx: function () { return ctx; },
-    dctx: function () { return dctx; },
     W: function () { return W; },
     H: function () { return H; },
     resize: resize,
@@ -926,12 +988,13 @@ window.AD = window.AD || {};
     hideArrive: hideArrive,
     showOver: showOver,
     applyQuality: applyQuality,
+    drawControls: drawControls,
+    wheelAt: function () { return { cx: wheel.cx, cy: wheel.cy, r: wheel.r }; },
     pauseGame: pauseGame
   };
 
   resize();
   refreshMenu();
-  World.setCity(AD.CITIES[Math.min(G.stage, AD.CITIES.length - 1)]);
   showScreen('menu');
   Game.init();
 })();

@@ -16,21 +16,23 @@
 <body>
 <div id="app">
   <canvas id="game" aria-label="طريق العرب — رحلة العمر"></canvas>
-  <canvas id="dash" aria-hidden="true"></canvas>
-
+  
   <!-- ================= شريط اللعب ================= -->
   <div id="hud" class="hidden">
     <div class="hud-panel">
-      <button id="btn-pause" aria-label="إيقاف">❚❚</button>
-      <div class="hud-mid">
-        <div class="hud-city"><b id="hud-city-name">القاهرة</b><span id="hud-next">← الإسكندرية</span></div>
-        <div class="bar"><i id="dist-fill"></i></div>
-        <div id="hud-dist" class="hud-small">0 / 2400 م</div>
-      </div>
+      <div class="hud-city"><b id="hud-city-name">القاهرة</b><span id="hud-country">مصر</span></div>
+      <div class="hud-mid"><span id="hud-next">← الإسكندرية</span><span class="dot">•</span><span id="hud-dist">0 م للمحل</span></div>
       <div class="hud-nums">
         <div class="num"><span>فلوس</span><b id="hud-cash">0</b></div>
         <div class="num"><span>نقاط</span><b id="hud-points">0</b></div>
       </div>
+      <div class="hud-fuel" id="hud-fuel">
+        <span>وقود</span>
+        <div class="fbar"><i id="fuel-fill"></i></div>
+        <b id="fuel-pct">100%</b>
+      </div>
+      <button id="btn-pause" aria-label="إيقاف">❚❚</button>
+      <div class="hud-prog"><i id="dist-fill"></i></div>
     </div>
     <div class="hud-chips">
       <div class="chip chal" id="hud-challenge"><span id="chal-label">التحدي</span><b id="chal-value">—</b></div>
@@ -43,6 +45,16 @@
     <button id="btn-left" class="ctrl" aria-label="يسار">◀</button>
     <button id="btn-right" class="ctrl" aria-label="يمين">▶</button>
     <button id="btn-nitro" class="ctrl nitro" aria-label="نيترو"><b>نيترو</b></button>
+    <button id="btn-brake" class="ctrl brake" aria-label="فرامل"><b>فرامل</b></button>
+  </div>
+
+  <!-- لف الموبايل: اللعبة أفقية -->
+  <div id="rotate-hint">
+    <div class="rot-inner">
+      <div class="rot-icon"></div>
+      <b>لف الموبايل أفقي</b>
+      <span>اللعبة بتتسوق بالعرض</span>
+    </div>
   </div>
 
   <!-- ================= الوصول لمدينة ================= -->
@@ -222,8 +234,7 @@
 </div>
 <script src="js/data.js"></script>
 <script src="js/audio.js"></script>
-<script src="js/road.js"></script>
-<script src="js/cockpit.js"></script>
+<script src="js/map.js"></script>
 <script src="js/game.js"></script>
 <script src="js/ui.js"></script>
 <script>

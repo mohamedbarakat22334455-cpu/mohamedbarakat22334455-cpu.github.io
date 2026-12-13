@@ -1,5 +1,5 @@
 /* طريق العرب — رحلة العمر: عامل الخدمة للأوفلاين */
-const CACHE = 'arab-road-trip-v3.10.0';
+const CACHE = 'arab-road-trip-v4.0.0';
 const ASSETS = [
   './',
   './index.html',
@@ -7,8 +7,7 @@ const ASSETS = [
   './manifest.webmanifest',
   './js/data.js',
   './js/audio.js',
-  './js/road.js',
-  './js/cockpit.js',
+  './js/map.js',
   './js/game.js',
   './js/ui.js',
   './icons/icon-192.png',
@@ -18,15 +17,13 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  /* cache: 'reload' bypasses the browser's HTTP cache, so a new worker can
-     never re-cache an asset the HTTP cache still holds from an older build. */
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.indexOf('arab-road-trip-') === 0 && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('arab-road-trip-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
