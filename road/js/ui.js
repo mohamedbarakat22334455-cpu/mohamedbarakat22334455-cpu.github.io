@@ -66,7 +66,8 @@ window.AD = window.AD || {};
   function updateHud(force) {
     if (current !== null && current !== 'pause') return;
     var c = Game.city();
-    Sound.setEngine(G.speed / 62, G.mode === 'play');
+    Sound.setEngine(Math.abs(G.speed) / 34, G.mode === 'play');
+    Sound.setSkid(G.mode === 'play' && G.speed > 6 ? Math.min(1, Math.abs(G.slip || 0) * 1.3 + (G.braking && G.speed > 9 ? 0.55 : 0)) : 0);
     var f = Math.round(G.fuel);
     var pct = clamp(1 - (G.destDist || 0) / (G.legTarget || 1), 0, 1) * 100;
     if (force || pct !== lastHud.pct) { $('dist-fill').style.width = pct + '%'; lastHud.pct = pct; }
@@ -777,12 +778,25 @@ window.AD = window.AD || {};
       c.lineTo(Math.cos(a) * wheel.r * 0.84, Math.sin(a) * wheel.r * 0.84);
       c.stroke();
     }
-    c.fillStyle = 'rgba(14,19,26,.96)';
-    c.beginPath(); c.arc(0, 0, wheel.r * 0.30, 0, 6.3); c.fill();
-    c.fillStyle = 'rgba(255,201,77,.92)';
-    c.beginPath(); c.arc(0, 0, wheel.r * 0.085, 0, 6.3); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.60)';
-    c.beginPath(); c.arc(0, -wheel.r * 0.60, wheel.r * 0.05, 0, 6.3); c.fill();
+    c.restore();
+
+    /* العدّاد في قلب العجلة: السرعة الحالية */
+    c.save();
+    c.translate(wheel.cx, wheel.cy);
+    c.fillStyle = 'rgba(12,16,22,.97)';
+    c.beginPath(); c.arc(0, 0, wheel.r * 0.46, 0, 6.3); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.14)';
+    c.lineWidth = Math.max(1, wheel.r * 0.035);
+    c.beginPath(); c.arc(0, 0, wheel.r * 0.46, 0, 6.3); c.stroke();
+    var kmh = Math.round(Math.abs(G.speed || 0) * 3.6);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = G.nitro > 0 ? '#9ad8ff' : (kmh > 85 ? '#ffd76a' : '#eef3fa');
+    c.font = '900 ' + Math.round(wheel.r * 0.46) + 'px "Noto Kufi Arabic", system-ui, sans-serif';
+    c.fillText(String(kmh), 0, -wheel.r * 0.06);
+    c.fillStyle = 'rgba(180,196,214,.8)';
+    c.font = '700 ' + Math.round(wheel.r * 0.19) + 'px "Noto Kufi Arabic", system-ui, sans-serif';
+    c.fillText('كم/س', 0, wheel.r * 0.26);
     c.restore();
   }
 
@@ -962,6 +976,7 @@ window.AD = window.AD || {};
     resize();
     syncQuality();
     G.forceRender = true;
+    if (Game.redraw) Game.redraw();
   }
 
   /* ---------------- التشغيل ---------------- */
@@ -973,6 +988,7 @@ window.AD = window.AD || {};
 
   AD.UI = {
     ctx: function () { return ctx; },
+    DPR: function () { return DPR; },
     W: function () { return W; },
     H: function () { return H; },
     resize: resize,

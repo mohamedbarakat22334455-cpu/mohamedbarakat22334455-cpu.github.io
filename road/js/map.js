@@ -118,13 +118,15 @@ window.AD = window.AD || {};
     /* عربيات بتتحرك في الشوارع */
     map.traffic = [];
     var tcol = ['#d8dde5', '#5f7fbf', '#4f9a7a', '#d9a441', '#c86b52', '#8e8ea6', '#3d5a80', '#b8c2cf'];
-    for (var ti = 0; ti < 80; ti++) {
+    var tCount = Math.round(46 + stage * 5);
+    var tBase = 5.8 + Math.min(2.4, stage * 0.16);
+    for (var ti = 0; ti < tCount; ti++) {
       map.traffic.push({
         i: 1 + Math.floor(rnd() * (COLS - 1)),
         j: 1 + Math.floor(rnd() * (ROWS - 1)),
         dir: Math.floor(rnd() * 4),
         t: rnd(),
-        speed: 5.5 + rnd() * 4.5,
+        speed: tBase + rnd() * 4.5,
         kind: rnd() < 0.18 ? 'bus' : 'car',
         color: tcol[Math.floor(rnd() * tcol.length)],
         cool: 0
@@ -132,6 +134,16 @@ window.AD = window.AD || {};
     }
 
     map.start = { x: 1.6 * B, y: (ROWS - 1) * B, heading: 0 };
+    /* ما يبقاش فيه عربيات على دماغك أول ما تبدأ الجولة */
+    if (map.traffic && map.traffic.length) {
+      var keepT = [];
+      for (var tk2 = 0; tk2 < map.traffic.length; tk2++) {
+        var tp2 = trafficPos(map, map.traffic[tk2]);
+        var ddx2 = tp2.x - map.start.x, ddy2 = tp2.y - map.start.y;
+        if (ddx2 * ddx2 + ddy2 * ddy2 > 120 * 120) keepT.push(map.traffic[tk2]);
+      }
+      map.traffic = keepT;
+    }
     map.w = COLS * B; map.h = ROWS * B;
 
     /* السور اللي بيقفل المدينة: بعد آخر رصيف بشوية،
@@ -257,6 +269,49 @@ window.AD = window.AD || {};
     return { x: x, y: y, a: Math.atan2(DY[c.dir], DX[c.dir]) };
   }
 
+  /* مسار على شبكة الشوارع من العربية للمحل — عشان اللاعب يعرف يروح فين */
+  function route(map, sx, sy, gx, gy) {
+    var W2 = COLS + 1;
+    var ci = Math.max(0, Math.min(COLS, Math.round(sx / B)));
+    var cj = Math.max(0, Math.min(ROWS, Math.round(sy / B)));
+    var gi = Math.max(0, Math.min(COLS, Math.round(gx / B)));
+    var gj = Math.max(0, Math.min(ROWS, Math.round(gy / B)));
+    var k0 = function (i, j) { return j * W2 + i; };
+    var g = {}, f = {}, came = {}, closed = {}, open = [k0(ci, cj)];
+    g[k0(ci, cj)] = 0;
+    f[k0(ci, cj)] = Math.abs(gi - ci) + Math.abs(gj - cj);
+    var guard = 0, goal = k0(gi, gj);
+    while (open.length && guard++ < 600) {
+      var bi = 0;
+      for (var q = 1; q < open.length; q++) if (f[open[q]] < f[open[bi]]) bi = q;
+      var cur = open.splice(bi, 1)[0];
+      if (closed[cur]) continue;
+      closed[cur] = 1;
+      if (cur === goal) break;
+      var cxi = cur % W2, cyj = (cur - cxi) / W2;
+      for (var d = 0; d < 4; d++) {
+        var ni = cxi + DX[d], nj = cyj + DY[d];
+        if (ni < 0 || ni > COLS || nj < 0 || nj > ROWS) continue;
+        var nk = k0(ni, nj);
+        if (closed[nk]) continue;
+        var ng = g[cur] + 1;
+        if (g[nk] === undefined || ng < g[nk]) {
+          g[nk] = ng; f[nk] = ng + Math.abs(gi - ni) + Math.abs(gj - nj);
+          came[nk] = cur;
+          open.push(nk);
+        }
+      }
+    }
+    var pts = [], node = goal, hop = 0;
+    while (node !== undefined && hop++ < 60) {
+      var px = node % W2, py = (node - px) / W2;
+      pts.push({ x: px * B, y: py * B });
+      node = came[node];
+    }
+    pts.reverse();
+    return { pts: pts, from: { x: sx, y: sy }, to: { x: gx, y: gy } };
+  }
+
   function distToDest(map, x, y) {
     var dx = x - map.dest.x, dy = y - map.dest.y;
     return Math.sqrt(dx * dx + dy * dy);
@@ -355,11 +410,10 @@ window.AD = window.AD || {};
     ctx.restore();
   }
 
-  function draw(ctx, map, cam, W, H, st) {
-    var k = map.pxm;
-    var ox = W / 2 - cam.x * k, oy = H / 2 - cam.y * k;
-    var x0 = cam.x - W / 2 / k, x1 = cam.x + W / 2 / k;
-    var y0 = cam.y - H / 2 / k, y1 = cam.y + H / 2 / k;
+  /* ---------- الطبقة الثابتة من المدينة ---------- */
+  function paintStatic(ctx, map, k, ox, oy, W, H, st) {
+    var x0 = -ox / k, x1 = (W - ox) / k;
+    var y0 = -oy / k, y1 = (H - oy) / k;
 
     ctx.fillStyle = map.ground;
     ctx.fillRect(0, 0, W, H);
@@ -383,6 +437,9 @@ window.AD = window.AD || {};
         if (!b) continue;
         var bx = b.x0 * k + ox, by = b.y0 * k + oy;
         var bw = (b.x1 - b.x0) * k, bh = (b.y1 - b.y0) * k;
+        /* ظل البلوك على الأسفلت */
+        ctx.fillStyle = 'rgba(16,22,32,.20)';
+        ctx.fillRect(bx - SW * k + 1.5, by - SW * k + 2.5, bw + SW * 2 * k, bh + SW * 2 * k);
         ctx.fillStyle = mix(map.ground2, '#e9edf2', 0.55);
         ctx.fillRect(bx - SW * k, by - SW * k, bw + SW * 2 * k, bh + SW * 2 * k);
         ctx.strokeStyle = 'rgba(30,36,46,.28)';
@@ -428,6 +485,26 @@ window.AD = window.AD || {};
     }
     ctx.setLineDash([]);
 
+    /* خطوط عبور المشاة عند التقاطعات */
+    ctx.fillStyle = 'rgba(246,248,250,.42)';
+    for (i = Math.max(1, i0); i <= Math.min(COLS - 1, i1); i++) {
+      for (j = Math.max(1, j0); j <= Math.min(ROWS - 1, j1); j++) {
+        var cxp = i * B * k + ox, cyp = j * B * k + oy;
+        if (cxp < -160 || cxp > W + 160 || cyp < -160 || cyp > H + 160) continue;
+        var hwi = halfW(i) * k, hwj = halfW(j) * k;
+        var sw2 = Math.max(1, 0.5 * k), stp = Math.max(2, 1.0 * k), band = 3.0 * k, edge = 0.7 * k;
+        var xx2, yy2;
+        for (xx2 = -hwi + edge; xx2 < hwi - edge - sw2; xx2 += stp) {
+          ctx.fillRect(cxp + xx2, cyp - hwj - band - edge, sw2, band);
+          ctx.fillRect(cxp + xx2, cyp + hwj + edge, sw2, band);
+        }
+        for (yy2 = -hwj + edge; yy2 < hwj - edge - sw2; yy2 += stp) {
+          ctx.fillRect(cxp - hwi - band - edge, cyp + yy2, band, sw2);
+          ctx.fillRect(cxp + hwi + edge, cyp + yy2, band, sw2);
+        }
+      }
+    }
+
     for (i = i0; i < i1; i++) {
       for (j = j0; j < j1; j++) {
         var bb = map.blocks[i][j];
@@ -439,12 +516,26 @@ window.AD = window.AD || {};
           var lift = 3 + r.hh * 6;
           ctx.fillStyle = 'rgba(0,0,0,.30)';
           ctx.fillRect(rx + 2.6, ry + 3.2, rw, rh);
-          var base = mix('#cfc7b6', map.accent, 0.06 + r.tone * 0.52);
-          base = mix(base, '#ffffff', 0.10 - r.tone * 0.08);
+          var pal = b.pal || (b.pal = [
+            mix('#c6c0b2', map.accent, 0.10),
+            mix('#ded7c6', '#ffffff', 0.28),
+            mix('#cbc3b1', map.accent, 0.46),
+            mix('#b3ada0', map.accent, 0.18),
+            mix('#e7e0d1', '#ffffff', 0.10),
+            mix('#cfc7b6', '#7f8a96', 0.30)
+          ]);
+          var base = pal[Math.floor(r.tone * pal.length) % pal.length];
           ctx.fillStyle = base;
           ctx.fillRect(rx, ry, rw, rh);
-          ctx.fillStyle = mix(base, '#ffffff', 0.10);
+          ctx.fillStyle = mix(base, '#ffffff', 0.12);
           ctx.fillRect(rx + 2, ry + 2, rw - 4, rh - 4);
+          /* حافة النور (فوق وشمال) وحافة الظل (تحت ويمين) */
+          ctx.fillStyle = 'rgba(255,255,255,.34)';
+          ctx.fillRect(rx, ry, rw, Math.max(1, 0.5 * k));
+          ctx.fillRect(rx, ry, Math.max(1, 0.5 * k), rh);
+          ctx.fillStyle = 'rgba(20,26,36,.18)';
+          ctx.fillRect(rx, ry + rh - Math.max(1, 0.6 * k), rw, Math.max(1, 0.6 * k));
+          ctx.fillRect(rx + rw - Math.max(1, 0.6 * k), ry, Math.max(1, 0.6 * k), rh);
           if (rw > 34 && rh > 30) {
             var cols = Math.max(2, Math.round(rw / 24)), rows = Math.max(2, Math.round(rh / 24));
             var gx = (rw - 10) / cols, gy = (rh - 10) / rows;
@@ -468,6 +559,20 @@ window.AD = window.AD || {};
               ctx.strokeRect(dx2, dy2, dw2, dh2);
             }
           }
+          if (rw > 40 && rh > 34) {
+            var tr2 = rng(rx * 0.57 + ry * 1.93);
+            var tanks = 1 + Math.floor(tr2() * 2);
+            for (var tk = 0; tk < tanks; tk++) {
+              var tkx = rx + 10 + tr2() * (rw - 26), tky = ry + 10 + tr2() * (rh - 26);
+              var trr = 2.2 * k * (0.8 + tr2() * 0.5);
+              ctx.fillStyle = 'rgba(30,38,50,.30)';
+              ctx.beginPath(); ctx.arc(tkx + 1.2, tky + 1.6, trr, 0, 6.3); ctx.fill();
+              ctx.fillStyle = '#9aa3ad';
+              ctx.beginPath(); ctx.arc(tkx, tky, trr, 0, 6.3); ctx.fill();
+              ctx.fillStyle = 'rgba(255,255,255,.35)';
+              ctx.beginPath(); ctx.arc(tkx - trr * 0.25, tky - trr * 0.28, trr * 0.45, 0, 6.3); ctx.fill();
+            }
+          }
           ctx.fillStyle = mix(base, '#000000', 0.22);
           ctx.fillRect(rx, ry + rh - lift, rw, lift);
           ctx.strokeStyle = 'rgba(24,30,40,.35)';
@@ -475,28 +580,6 @@ window.AD = window.AD || {};
           ctx.strokeRect(rx, ry, rw, rh);
         }
       }
-    }
-
-    /* عربيات المرور */
-    for (var tv = 0; tv < (map.traffic || []).length; tv++) {
-      var tc = map.traffic[tv];
-      var tp = trafficPos(map, tc);
-      var tx = tp.x * k + ox, ty = tp.y * k + oy;
-      if (tx < -60 || tx > W + 60 || ty < -60 || ty > H + 60) continue;
-      var L2 = (tc.kind === 'bus' ? 9.4 : 4.8) * k, W2 = (tc.kind === 'bus' ? 2.6 : 2.2) * k;
-      ctx.save();
-      ctx.translate(tx, ty); ctx.rotate(tp.a);
-      ctx.fillStyle = 'rgba(0,0,0,.30)';
-      ctx.fillRect(-L2 / 2 + 1.4, -W2 / 2 + 1.6, L2, W2);
-      ctx.fillStyle = tc.color;
-      ctx.fillRect(-L2 / 2, -W2 / 2, L2, W2);
-      ctx.fillStyle = 'rgba(22,30,42,.78)';
-      ctx.fillRect(-L2 * 0.10, -W2 * 0.34, L2 * (tc.kind === 'bus' ? 0.62 : 0.34), W2 * 0.68);
-      if (tc.kind === 'bus') {
-        ctx.fillStyle = 'rgba(255,255,255,.30)';
-        ctx.fillRect(-L2 * 0.44, -W2 * 0.34, L2 * 0.30, W2 * 0.68);
-      }
-      ctx.restore();
     }
 
     /* عربيات واقفة على جنب الشارع */
@@ -534,7 +617,7 @@ window.AD = window.AD || {};
           if (!db2 || db2.type === 'lot') continue;
           var dr = rng(db2.cx * 1.91 + db2.cy * 0.53 + 7.7);
           var kind = decor[Math.floor(dr() * decor.length) % decor.length];
-          var n = 1 + Math.floor(dr() * 2.5);
+          var n = 2 + Math.floor(dr() * 2.6);
           for (var dd = 0; dd < n; dd++) {
             var side2 = Math.floor(dr() * 4);
             var px2, py2;
@@ -637,6 +720,33 @@ window.AD = window.AD || {};
       ctx.fillRect(sx - 22.1 * k, sy - 12.4 * k, 5.2 * k, 0.9 * k);
     }
 
+    if (map.wall) { drawOutside(ctx, map, k, ox, oy, W, H); drawWall(ctx, map, k, ox, oy, W, H); }
+  
+  }
+
+  /* ---------- الحاجات اللي بتتحرك كل فريم ---------- */
+  function drawDynamic(ctx, map, k, ox, oy, W, H, st) {
+    /* عربيات المرور */
+    for (var tv = 0; tv < (map.traffic || []).length; tv++) {
+      var tc = map.traffic[tv];
+      var tp = trafficPos(map, tc);
+      var tx = tp.x * k + ox, ty = tp.y * k + oy;
+      if (tx < -60 || tx > W + 60 || ty < -60 || ty > H + 60) continue;
+      var L2 = (tc.kind === 'bus' ? 9.4 : 4.8) * k, W2 = (tc.kind === 'bus' ? 2.6 : 2.2) * k;
+      ctx.save();
+      ctx.translate(tx, ty); ctx.rotate(tp.a);
+      ctx.fillStyle = 'rgba(0,0,0,.30)';
+      ctx.fillRect(-L2 / 2 + 1.4, -W2 / 2 + 1.6, L2, W2);
+      ctx.fillStyle = tc.color;
+      ctx.fillRect(-L2 / 2, -W2 / 2, L2, W2);
+      ctx.fillStyle = 'rgba(22,30,42,.78)';
+      ctx.fillRect(-L2 * 0.10, -W2 * 0.34, L2 * (tc.kind === 'bus' ? 0.62 : 0.34), W2 * 0.68);
+      if (tc.kind === 'bus') {
+        ctx.fillStyle = 'rgba(255,255,255,.30)';
+        ctx.fillRect(-L2 * 0.44, -W2 * 0.34, L2 * 0.30, W2 * 0.68);
+      }
+      ctx.restore();
+    }
     for (var ci = 0; ci < map.coins.length; ci++) {
       var cn = map.coins[ci];
       if (cn.got) continue;
@@ -664,15 +774,88 @@ window.AD = window.AD || {};
         ctx.fillRect(dxp - 3 * k, dyp - 3 * k, 6 * k, 1.4 * k);
       }
     }
+  }
 
-    if (map.wall) { drawOutside(ctx, map, k, ox, oy, W, H); drawWall(ctx, map, k, ox, oy, W, H); }
+  /* ---------- كاش بلاطات المدينة: الرسم الثابت بيتعمل مرة ويتنسخ ---------- */
+  var TWM = 84;                 /* مقاس البلاطة بالمتر */
+  var TC = { key: '', tiles: {}, order: [], max: 10, budget: 0 };
+
+  function tileKey(tx, ty) { return tx + ',' + ty; }
+
+  function tileReset(key) { TC.key = key; TC.tiles = {}; TC.order = []; }
+
+  function tileTouch(kk) {
+    var at = TC.order.indexOf(kk);
+    if (at >= 0) TC.order.splice(at, 1);
+    TC.order.push(kk);
+    while (TC.order.length > TC.max) delete TC.tiles[TC.order.shift()];
+  }
+
+  function renderTile(map, k, ox, oy, W, H, st, tx, ty, tw, dpr) {
+    var px = Math.round(tw * dpr);
+    if (px < 16 || px > 1400) return null;
+    var cv = document.createElement('canvas');
+    cv.width = px; cv.height = px;
+    var c2 = cv.getContext('2d', { alpha: false });
+    /* لو أي حتة في البلاطة ما اتغطتش، تبان لون الأرض مش أسود */
+    c2.fillStyle = map.ground || '#c9b98f';
+    c2.fillRect(0, 0, px, px);
+    var sx = tx * tw + ox, sy = ty * tw + oy;
+    c2.setTransform(dpr, 0, 0, dpr, -sx * dpr, -sy * dpr);
+    c2.beginPath(); c2.rect(sx, sy, tw, tw); c2.clip();
+    paintStatic(c2, map, k, ox, oy, W, H, st);
+    return cv;
+  }
+
+  var USE_TILES = true;
+  function draw(ctx, map, cam, W, H, st) {
+    var k = map.pxm;
+    var ox = W / 2 - cam.x * k, oy = H / 2 - cam.y * k;
+    var dpr = (st && st.dpr) || 1;
+    if (!USE_TILES) { paintStatic(ctx, map, k, ox, oy, W, H, st); drawDynamic(ctx, map, k, ox, oy, W, H, st); return; }
+    var lvl = (st && st.level) || 0;
+    var tw = TWM * k;
+    var key = (map.city && map.city.id) + '|' + map.stage + '|' + k + '|' + dpr + '|' + lvl;
+    if (key !== TC.key) tileReset(key);
+    TC.budget = 3;
+
+    /* نقرب الإزاحة لبكسل الجهاز عشان البلاطات تترص من غير خطوط فاصلة */
+    var oxr = Math.round(ox * dpr) / dpr, oyr = Math.round(oy * dpr) / dpr;
+    var tx0 = Math.floor((0 - oxr) / tw), tx1 = Math.floor((W - oxr) / tw);
+    var ty0 = Math.floor((0 - oyr) / tw), ty1 = Math.floor((H - oyr) / tw);
+    /* عدد البلاطات اللي الشاشة محتاجاها فعلاً — لو الكاش أقل منها بيفضل يعيد الرسم كل فريم */
+    var need = (tx1 - tx0 + 1) * (ty1 - ty0 + 1) + 4;
+    TC.max = Math.max(12, Math.min(60, need));
+
+    for (var ty = ty0; ty <= ty1; ty++) {
+      for (var tx = tx0; tx <= tx1; tx++) {
+        var kk = tileKey(tx, ty);
+        var cv = TC.tiles[kk];
+        if (!cv && TC.budget > 0) {
+          cv = renderTile(map, k, oxr, oyr, W, H, st, tx, ty, tw, dpr);
+          TC.budget--;
+          if (cv) { TC.tiles[kk] = cv; tileTouch(kk); }
+        }
+        if (cv) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(cv, tx * tw + oxr, ty * tw + oyr, tw, tw);
+        } else {
+          /* البلاطة لسه مش جاهزة: نرسم الجزء ده على طول في الفريم الحالي */
+          ctx.save();
+          ctx.beginPath(); ctx.rect(tx * tw + oxr, ty * tw + oyr, tw, tw); ctx.clip();
+          paintStatic(ctx, map, k, ox, oy, W, H, st);
+          ctx.restore();
+        }
+      }
+    }
+    drawDynamic(ctx, map, k, ox, oy, W, H, st);
   }
 
   function drawCar(ctx, W, H, car, st) {
     var k = 5.0;
     ctx.save();
-    ctx.translate(W / 2, H / 2);
-    ctx.rotate(st.heading);
+    ctx.translate(st.sx === undefined ? W / 2 : st.sx, st.sy === undefined ? H / 2 : st.sy);
+    ctx.rotate(st.heading + (st.lean || 0) * 0.42);
     var L = 5.4 * k, Wd = 2.5 * k;
     ctx.fillStyle = 'rgba(0,0,0,.30)';
     ctx.beginPath();
@@ -707,7 +890,8 @@ window.AD = window.AD || {};
 
   AD.Map = {
     build: build, draw: draw, drawCar: drawCar, surfaceAt: surfaceAt, trafficPos: trafficPos,
-    collide: collide, stationAt: stationAt, coinAt: coinAt, distToDest: distToDest,
+    collide: collide, stationAt: stationAt, coinAt: coinAt, distToDest: distToDest, route: route,
+    setTiles: function (v) { USE_TILES = !!v; }, cacheInfo: function () { return { n: TC.order.length, max: TC.max, key: TC.key }; },
     B: B, SW: SW
   };
 })();

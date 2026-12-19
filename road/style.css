@@ -285,6 +285,15 @@ html, body {
 }
 /* تحت القايمة مساحة زيادة، عشان شريط المتصفح ما يقعدش على الزراير */
 #scr-menu { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 36px); }
+/* القايمة شفافة شوية عشان المدينة بتتحرك وراها */
+#scr-menu {
+  background: linear-gradient(180deg, rgba(6,9,14,.58) 0%, rgba(6,9,14,.80) 48%, rgba(5,7,10,.94) 100%);
+}
+#scr-menu::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 12%, rgba(255,201,77,.10), rgba(0,0,0,0) 62%);
+}
+#scr-menu > * { position: relative; }
 .icon-btn.off { opacity: .4; }
 
 /* ---------- رؤوس الشيتات ---------- */
@@ -572,7 +581,46 @@ html, body {
   .stack > .btn.primary { grid-column: 1 / -1; }
   .stack > .row { display: contents; }
   .btn { padding: 11px 14px; font-size: 15px; }
-  .quality { margin-top: 10px; }
-  .menu-foot { padding-top: 8px; }
+  .quality { margin-top: 8px; }
+  .menu-foot { padding-top: 6px; }
   .arrive-inner { max-width: 460px; }
+}
+
+
+/* شاشات الموبايل القصيرة (390 و375 بكسل) — القايمة كلها لازم تدخل من غير سكرول */
+@media (max-height: 430px) {
+  #scr-menu { padding-top: calc(env(safe-area-inset-top, 0px) + 6px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }
+  .brand { margin: 0 0 8px; }
+  .brand h1 { font-size: 26px; margin: 0; }
+  .brand .sub { font-size: 12px; letter-spacing: 1.5px; }
+  .brand .tag { display: none; }
+  .stack { gap: 6px; }
+  .btn { padding: 9px 12px; font-size: 14px; min-height: 40px; }
+  .quality { margin-top: 6px; }
+  .q-btn { min-height: 36px; padding: 0 13px; font-size: 12px; }
+  .menu-foot { padding-top: 4px; gap: 4px; font-size: 11px; }
+  .icon-btn { height: 36px; min-width: 40px; font-size: 11px; }
+}
+
+
+/* كارت نهاية الجولة لازم يدخل في شاشة 390/375 من غير ما يتقص */
+@media (max-height: 430px) {
+  #scr-over { justify-content: flex-start; }
+  #scr-over .card { max-width: 520px; padding: 8px 14px 10px; border-radius: 18px; }
+  #scr-over .card h2 { font-size: 16px; margin: 0 0 4px; }
+  .over-badge { font-size: 11px; margin-bottom: 2px; }
+  .big-score { margin: 0 0 6px; }
+  .big-score b { font-size: 30px; display: inline-block; margin-inline-end: 6px; }
+  .big-score span { font-size: 11px; }
+  #scr-over .stat-grid { gap: 6px; margin-bottom: 6px; }
+  #scr-over .stat-grid > div { padding: 6px 8px; }
+  #scr-over .stat-grid .k { font-size: 9px; }
+  #scr-over .stat-grid .v { font-size: 12px; }
+  #scr-over .wallet-note { margin: 2px 0 6px; font-size: 10.5px; }
+  #scr-over .name-row { margin-bottom: 4px; }
+  #scr-over .name-row input { padding: 7px 10px; font-size: 13px; }
+  #scr-over .name-chips { display: none; }
+  #scr-over .stack { gap: 6px; }
+  #scr-over .btn { padding: 9px 12px; font-size: 14px; min-height: 38px; }
+  #scr-over .mini-board { display: none; }
 }

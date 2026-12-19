@@ -124,9 +124,11 @@ window.AD = window.AD || {};
     fps: 60, renderMs: 0, forceRender: true, legStartPoints: 0,
     finished: false, behind: 0,
     map: null, cam: { x: 0, y: 0 }, surface: 'road', refuel: 0, refuelToast: false,
-    steerHeld: false
+    steerHeld: false, lean: 0, slip: 0, markT: 0, marks: [], nitroPunch: 0, hitCd: 0, blockCd: 0,
+    route: null, routeT: 0
   };
   var pointFrac = 0;
+  var vigCache = null;
 
   var city = function () { return AD.CITIES[G.stage]; };
 
@@ -140,12 +142,32 @@ window.AD = window.AD || {};
     G.runCash = G.cash;
   }
 
+  var lastVib = 0;
+  function vibrate(ms) {
+    try {
+      if (!navigator.vibrate || save.haptics === false) return;
+      var t = Date.now();
+      if (t - lastVib < 70) return;   /* الصدمات المتكررة ما تعملش زنة كل مرة */
+      lastVib = t;
+      navigator.vibrate(ms);
+    } catch (e) {}
+  }
+
   function burst(x, y, color, n, spd) {
     for (var i = 0; i < n; i++) {
       var a = Math.random() * 6.283, v = spd * (0.4 + Math.random() * 0.9);
       G.parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.6 + Math.random() * 0.4, color: color });
     }
   }
+  function updateFloats(dt) {
+    for (var i = G.floats.length - 1; i >= 0; i--) {
+      var f = G.floats[i];
+      f.y += (f.vy || -14) * dt;
+      f.life -= dt * 0.9;
+      if (f.life <= 0) G.floats.splice(i, 1);
+    }
+  }
+
   function updateParts(dt) {
     for (var i = G.parts.length - 1; i >= 0; i--) {
       var p = G.parts[i];
@@ -165,7 +187,7 @@ window.AD = window.AD || {};
       case 'clean': val = G.legHits; done = moved && val <= ch.value; break;
       case 'nonitro': val = G.legNitro; done = moved && val === 0; break;
       case 'combo': val = G.bestCombo; done = val >= ch.value; break;
-      case 'near': val = G.legRefuel; done = moved && val >= ch.value; break;
+      case 'near': val = G.legNear; done = moved && val >= ch.value; break;
       case 'fuel': val = Math.round(G.fuel); done = val >= ch.value; break;
       case 'speed': val = Math.floor(G.legSpeedT); done = val >= ch.value; break;
     }
@@ -185,6 +207,8 @@ window.AD = window.AD || {};
     G.challengeOk = false;
     G.parts.length = 0;
     G.floats.length = 0;
+    G.marks.length = 0;
+    G.lean = 0; G.slip = 0;
     G.combo = 0;
     G.refuel = 0; G.refuelToast = false;
   }
@@ -192,7 +216,8 @@ window.AD = window.AD || {};
   function placeCar() {
     var m = G.map;
     G.x = m.start.x; G.y = m.start.y; G.heading = m.start.heading;
-    G.speed = 0; G.steer = 0; G.u = 0; G.uTarget = 0;
+    G.speed = 0; G.steer = 0; G.u = 0; G.uTarget = 0; G.lean = 0; G.slip = 0;
+    G.marks.length = 0; G.floats.length = 0;
     G.cam.x = G.x; G.cam.y = G.y;
     G.destDist = Map.distToDest(m, G.x, G.y);
     G.legTarget = Math.max(60, G.destDist);
@@ -322,6 +347,7 @@ window.AD = window.AD || {};
     if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 2.4);
     if (G.flash > 0) G.flash = Math.max(0, G.flash - dt * 2.6);
     updateParts(dt);
+    updateFloats(dt);
     if (G.mode === 'menu') { updateDemo(dt); return; }
     if (G.mode === 'paused') return;
     if (G.mode === 'arrive') {
@@ -341,24 +367,49 @@ window.AD = window.AD || {};
     G.legTime += dt;
 
     /* العجلة بترجع لنصها لو إيده شالت، زي عجلة حقيقية */
-    if (!G.steerHeld) G.steer *= Math.max(0, 1 - dt * 5);
-    var steerRate = st.handling * 0.24 * (0.75 + w.grip * 0.25);
-    var grip = clamp(G.speed / 6, 0, 1);
-    G.heading += G.steer * steerRate * grip * (1 - 0.22 * clamp(G.speed / 22, 0, 1)) * dt;
+    if (!G.steerHeld) G.steer *= Math.max(0, 1 - dt * 6);
+    var steerRate = st.handling * 0.30 * (0.75 + w.grip * 0.25);
+    var grip = clamp(G.speed / 4.5, 0, 1);
+    var fast = clamp(G.speed / 30, 0, 1);
+    G.heading += G.steer * steerRate * grip * (1 - 0.12 * fast) * dt;
 
-    var cruise = Math.min(st.top * 0.52, 17.5);
-    if (G.braking) {
-      G.speed = Math.max(0, G.speed - 15 * dt);
-    } else if (G.speed < cruise) {
-      G.speed = Math.min(cruise, G.speed + st.accel * 0.42 * dt);
-    } else {
-      G.speed = Math.max(cruise, G.speed - st.accel * 0.5 * dt);
-    }
+    /* ميل العربية في اللفة + انزلاق بيتحسب للكاوتش */
+    G.lean += (G.steer * fast * 0.26 - G.lean) * Math.min(1, dt * 7);
+    G.slip = G.steer * fast;
+
+    var cruise = Math.min(st.top * 0.62, 30);
+    var rate;
     if (G.nitro > 0) {
       G.nitro -= dt;
-      G.speed = Math.min(cruise * 1.35, G.speed + st.accel * 0.9 * dt);
+      cruise = Math.min(cruise * 1.35, 40);
+      rate = st.accel * 1.05;
+      if (G.nitroPunch < 1) G.nitroPunch = 1;
+    } else {
+      rate = st.accel * 0.52;
     }
+    if (G.braking) G.speed = Math.max(0, G.speed - 26 * dt);
+    else if (G.speed < cruise) G.speed = Math.min(cruise, G.speed + rate * dt);
+    else G.speed = Math.max(cruise, G.speed - 20 * dt);
+    if (G.nitroPunch > 0) G.nitroPunch = Math.max(0, G.nitroPunch - dt * 1.6);
     if (G.nitroCd > 0) G.nitroCd -= dt;
+
+    /* علامات كاوتش وقت الفرملة أو اللفة العنيفة */
+    G.markT -= dt;
+    if (G.speed > 5 && G.markT <= 0 && (G.braking || Math.abs(G.slip) > 0.42)) {
+      G.markT = 0.05;
+      var ca = Math.cos(G.heading), sa = Math.sin(G.heading);
+      for (var sd = -1; sd <= 1; sd += 2) {
+        G.marks.push({ x: G.x - ca * 1.7 + sa * 1.05 * sd, y: G.y - sa * 1.7 - ca * 1.05 * sd, a: G.heading, life: 1 });
+      }
+      while (G.marks.length > 240) G.marks.shift();
+      if (G.braking && G.speed > 9 && Math.random() < 0.55) {
+        G.parts.push({ x: G.x - ca * 2.2, y: G.y - sa * 2.2, vx: -ca * 2 + (Math.random() - 0.5) * 3, vy: -sa * 2 + (Math.random() - 0.5) * 3, life: 0.7 + Math.random() * 0.5, color: 'rgba(214,214,214,.55)' });
+      }
+    }
+    for (var mi = G.marks.length - 1; mi >= 0; mi--) {
+      G.marks[mi].life -= dt * 0.09;
+      if (G.marks[mi].life <= 0) G.marks.splice(mi, 1);
+    }
 
     var surf = Map.surfaceAt(G.map, G.x, G.y);
     G.surface = surf;
@@ -368,6 +419,7 @@ window.AD = window.AD || {};
     var nx = G.x + Math.cos(G.heading) * G.speed * surfMul * dt;
     var ny = G.y + Math.sin(G.heading) * G.speed * surfMul * dt;
     if (G.wallCd > 0) G.wallCd -= dt;
+    if (G.blockCd > 0) G.blockCd -= dt;
 
     /* السور اللي حوالين المدينة: بيوقّفه بحاجة بيشوفها،
        ومن غير ما ياخد خبطة كل فريم وهو بيتحك فيه */
@@ -380,22 +432,29 @@ window.AD = window.AD || {};
         G.speed = Math.min(G.speed, 1.5);
       } else if (spd > 3.2) {
         G.speed = -Math.min(2.5, spd * 0.22);
-        G.hits++; G.legHits++;
+        if (G.hitCd <= 0) { G.hits++; G.legHits++; G.hitCd = 0.35; }
         G.wallCd = 0.7;
-        G.shake = 1; G.flash = 0.7;
-        Sound.crash();
-        burst(G.x, G.y, '#e8dcc4', 10, 26);
+        G.shake = 1.4; G.flash = 0.8;
+        Sound.crash(1);
+        vibrate(28);
+        burst(G.x, G.y, '#e8dcc4', 16, 30);
         if (G.combo > 0) G.combo = 0;
       } else {
         G.speed = 0;
       }
     } else if (Map.collide(G.map, nx, ny, 2.1)) {
-      G.speed = -Math.min(2.5, Math.abs(G.speed) * 0.22);
-      G.hits++; G.legHits++;
-      G.shake = 1; G.flash = 0.7;
-      Sound.crash();
-      burst(G.x, G.y, '#ffd08a', 10, 26);
-      if (G.combo > 0) G.combo = 0;
+      /* نفس منطق السور: الخبطة تتحسب مرة، ولو لازق في الحيطة يوقف بس */
+      var bspd = Math.abs(G.speed);
+      G.speed = bspd > 3.2 ? -Math.min(2.5, bspd * 0.22) : 0;
+      if (G.blockCd <= 0 && bspd > 3.2) {
+        if (G.hitCd <= 0) { G.hits++; G.legHits++; G.hitCd = 0.35; }
+        G.shake = 1.3; G.flash = 0.75;
+        Sound.crash(0.85);
+        vibrate(26);
+        burst(G.x, G.y, '#ffd08a', 15, 28);
+        if (G.combo > 0) G.combo = 0;
+        G.blockCd = 0.8;
+      }
     } else {
       G.x = nx; G.y = ny;
     }
@@ -403,9 +462,11 @@ window.AD = window.AD || {};
     G.legDist += Math.abs(G.speed) * dt;
     G.dist += Math.abs(G.speed) * dt;
 
-    var burn = (0.32 + Math.abs(G.speed) * 0.021) * (100 / st.tank) * (surf === 'park' ? 1.5 : 1);
+    var burn = (0.30 + Math.abs(G.speed) * 0.016) * (100 / st.tank) * (surf === 'park' ? 1.5 : 1);
     G.fuel -= burn * dt;
     if (G.fuel <= 0) { G.fuel = 0; AD.UI.updateHud(true); gameOver('fuel'); return; }
+
+    if (G.hitCd > 0) G.hitCd -= dt;
 
     var stn = Map.stationAt(G.map, G.x, G.y);
     if (stn && G.fuel < 99.5) {
@@ -426,15 +487,25 @@ window.AD = window.AD || {};
       G.coins++; G.legCoins++;
       G.combo++; if (G.combo > G.bestCombo) G.bestCombo = G.combo;
       addCash(15); addPoints(25);
-      Sound.coin();
-      burst(G.x, G.y, '#ffd86b', 6, 18);
+      Sound.coin(G.combo);
+      burst(G.x, G.y, '#ffd86b', 8, 20);
+      G.floats.push({ x: G.x, y: G.y, text: '+15', color: '#ffd86b', life: 1, vy: -18 });
+      if (G.combo === 5 || G.combo === 10 || G.combo === 15) {
+        G.floats.push({ x: G.x, y: G.y - 3, text: 'كومبو ×' + G.combo, color: '#8ef0b3', life: 1.4, vy: -12 });
+        Sound.blip(660 + G.combo * 20, 0.16, 'triangle', 0.08, 1.3);
+      }
     }
 
     addPoints(Math.abs(G.speed) * dt * 0.30);
     if (G.speed * 3.6 > 90) G.legSpeedT += dt;
 
-    G.cam.x += (G.x - G.cam.x) * Math.min(1, dt * 5.5);
-    G.cam.y += (G.y - G.cam.y) * Math.min(1, dt * 5.5);
+    /* الكاميرا بتسبق العربية شوية في اتجاه الحركة عشان السرعة تتحس */
+    var ahead = Math.min(30, G.speed * 0.95);
+    var lookX = G.x + Math.cos(G.heading) * ahead;
+    var lookY = G.y + Math.sin(G.heading) * ahead;
+    var camK = Math.min(1, dt * (G.mode === 'play' ? 6.2 : 4));
+    G.cam.x += (lookX - G.cam.x) * camK;
+    G.cam.y += (lookY - G.cam.y) * camK;
 
     G.destDist = Map.distToDest(G.map, G.x, G.y);
     var ch = challengeState();
@@ -443,6 +514,12 @@ window.AD = window.AD || {};
       G.challengeDone = true;
       AD.UI.toast('التحدي خلص: ' + city().challenge.label);
       Sound.blip(880, 0.1, 'triangle', 0.07, 1.5);
+    }
+
+    G.routeT -= dt;
+    if (G.routeT <= 0 && G.map.dest) {
+      G.routeT = 0.6;
+      G.route = Map.route(G.map, G.x, G.y, G.map.dest.x, G.map.dest.y);
     }
 
     if (G.destDist <= G.map.dest.r) { arriveCity(); return; }
@@ -497,14 +574,26 @@ window.AD = window.AD || {};
       var p = Map.trafficPos(m, c);
       var dx = p.x - G.x, dy = p.y - G.y;
       if (dx * dx + dy * dy > 250 * 250) { trafficNear(c); continue; }
-      if (dx * dx + dy * dy < 144) {
+      var d2 = dx * dx + dy * dy;
+      /* عدّيت جنبه بسرعة من غير ما تخبط: نقط وكومبو وصوت */
+      if (d2 > 30 && d2 < 100 && Math.abs(G.speed) > 9 && !c.near) {
+        c.near = 1;
+        G.legNear++; G.near++;
+        G.combo++; if (G.combo > G.bestCombo) G.bestCombo = G.combo;
+        addPoints(40);
+        Sound.near();
+        G.floats.push({ x: G.x, y: G.y - 2, text: 'عدّيت جنبه!', color: '#9ad8ff', life: 1, vy: -16 });
+        burst(G.x, G.y, 'rgba(154,216,255,.9)', 4, 14);
+      } else if (d2 > 400) { c.near = 0; }
+      if (d2 < 25) {
         c.cool = 0.9;
         if (Math.abs(G.speed) > 2) {
           G.speed = -Math.min(2.2, Math.abs(G.speed) * 0.2);
-          G.hits++; G.legHits++;
-          G.shake = 1; G.flash = 0.6;
-          Sound.crash();
-          burst(G.x, G.y, '#ffd08a', 10, 26);
+          if (G.hitCd <= 0) { G.hits++; G.legHits++; G.hitCd = 0.35; }
+          G.shake = 1.3; G.flash = 0.7;
+          Sound.crash(1);
+          vibrate(26);
+          burst(G.x, G.y, '#ffd08a', 15, 28);
           if (G.combo > 0) G.combo = 0;
         }
       }
@@ -524,10 +613,64 @@ window.AD = window.AD || {};
     var sh = G.shake;
     ctx.save();
     if (sh > 0) ctx.translate((Math.random() - 0.5) * 5 * sh, (Math.random() - 0.5) * 5 * sh);
-    Map.draw(ctx, G.map, G.cam, W, H, { time: G.time });
+    Map.draw(ctx, G.map, G.cam, W, H, { time: G.time, dpr: AD.UI.DPR ? AD.UI.DPR() : 1, level: Q.level });
     if (G.mode === 'play' || G.mode === 'arrive') {
-      Map.drawCar(ctx, W, H, carById(save.car), { heading: G.heading, braking: G.braking });
       var k = G.map.pxm;
+      var csx = W / 2 + (G.x - G.cam.x) * k, csy = H / 2 + (G.y - G.cam.y) * k;
+
+      /* خط المسار على الشوارع */
+      if (G.route && G.route.pts && G.route.pts.length > 1) {
+        var rp = G.route.pts;
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255,205,90,.30)';
+        ctx.lineWidth = 1.9 * k;
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + (G.x - G.cam.x) * k, H / 2 + (G.y - G.cam.y) * k);
+        for (var pi = 0; pi < rp.length; pi++) {
+          ctx.lineTo(W / 2 + (rp[pi].x - G.cam.x) * k, H / 2 + (rp[pi].y - G.cam.y) * k);
+        }
+        ctx.lineTo(W / 2 + (G.map.dest.x - G.cam.x) * k, H / 2 + (G.map.dest.y - G.cam.y) * k);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,230,155,.60)';
+        ctx.lineWidth = 0.5 * k;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      /* علامات الكاوتش على الأسفلت */
+      for (var mk2 = 0; mk2 < G.marks.length; mk2++) {
+        var mk = G.marks[mk2];
+        var mx = W / 2 + (mk.x - G.cam.x) * k, my = H / 2 + (mk.y - G.cam.y) * k;
+        if (mx < -24 || mx > W + 24 || my < -24 || my > H + 24) continue;
+        ctx.save();
+        ctx.translate(mx, my); ctx.rotate(mk.a);
+        ctx.fillStyle = 'rgba(22,24,28,' + (0.34 * mk.life) + ')';
+        ctx.fillRect(-1.8 * k, -0.44 * k, 3.6 * k, 0.88 * k);
+        ctx.restore();
+      }
+
+      Map.drawCar(ctx, W, H, carById(save.car), { heading: G.heading, braking: G.braking, sx: csx, sy: csy, lean: G.lean });
+
+      /* خطوط سرعة وقت النيترو */
+      if (G.nitro > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        var maxR = Math.max(W, H) * 0.62;
+        for (var sl = 0; sl < 14; sl++) {
+          var aa2 = (sl / 14) * 6.283 + G.time * 1.6;
+          var rr0 = maxR * (0.74 + ((sl * 37) % 9) / 30);
+          ctx.strokeStyle = 'rgba(174,224,255,' + (0.10 + 0.10 * ((sl * 13) % 7) / 7) + ')';
+          ctx.lineWidth = 1.2 + ((sl * 7) % 3) * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(W / 2 + Math.cos(aa2) * rr0, H / 2 + Math.sin(aa2) * rr0);
+          ctx.lineTo(W / 2 + Math.cos(aa2) * (rr0 + 42), H / 2 + Math.sin(aa2) * (rr0 + 42));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       for (var i = 0; i < G.parts.length; i++) {
         var p = G.parts[i];
         var sx = W / 2 + (p.x - G.cam.x) * k, sy = H / 2 + (p.y - G.cam.y) * k;
@@ -535,6 +678,25 @@ window.AD = window.AD || {};
         ctx.fillStyle = p.color;
         ctx.fillRect(sx - 2, sy - 2, 4, 4);
         ctx.globalAlpha = 1;
+      }
+
+      /* أرقام طايرة: +15، كومبو، عدّيت جنبه */
+      if (G.floats.length) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '800 13px "Noto Kufi Arabic", system-ui, sans-serif';
+        for (var fi = 0; fi < G.floats.length; fi++) {
+          var fl = G.floats[fi];
+          var fx = W / 2 + (fl.x - G.cam.x) * k, fy = H / 2 + (fl.y - G.cam.y) * k;
+          ctx.globalAlpha = Math.max(0, Math.min(1, fl.life));
+          ctx.fillStyle = 'rgba(0,0,0,.55)';
+          ctx.fillText(fl.text, fx + 1, fy + 1);
+          ctx.fillStyle = fl.color || '#fff';
+          ctx.fillText(fl.text, fx, fy);
+        }
+        ctx.globalAlpha = 1;
+        ctx.restore();
       }
     }
     ctx.restore();
@@ -554,6 +716,22 @@ window.AD = window.AD || {};
         ctx.restore();
       }
     }
+
+    /* فينييت وشمس خفيفة عشان الصورة تبان أعمق */
+    if (!vigCache || vigCache.w !== W || vigCache.h !== H) {
+      var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.34, W / 2, H / 2, Math.max(W, H) * 0.78);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(6,8,14,.38)');
+      var sun = ctx.createLinearGradient(0, 0, W * 0.25, H);
+      sun.addColorStop(0, 'rgba(255,214,140,.10)');
+      sun.addColorStop(0.55, 'rgba(255,214,140,.02)');
+      sun.addColorStop(1, 'rgba(40,60,90,.06)');
+      vigCache = { w: W, h: H, vg: vg, sun: sun };
+    }
+    ctx.fillStyle = vigCache.sun;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = vigCache.vg;
+    ctx.fillRect(0, 0, W, H);
 
     var wx = city().weather;
     if (wx === 'rain') { ctx.fillStyle = 'rgba(40,60,90,.16)'; ctx.fillRect(0, 0, W, H); }
@@ -647,6 +825,7 @@ window.AD = window.AD || {};
     steer: function (v) { G.steer = clamp(v, -1, 1); G.u = G.steer; G.uTarget = G.steer; },
     dprCap: dprCap,
     init: function () { lastT = 0; requestAnimationFrame(frame); },
+    redraw: function () { if (G.map) { try { render(); G.forceRender = false; } catch (e) {} } },
     debug: {
       get state() { return G; },
       get save() { return save; },

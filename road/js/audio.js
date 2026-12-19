@@ -73,6 +73,14 @@ window.AD = window.AD || {};
       src.connect(nf); nf.connect(ng); ng.connect(this.sfxBus);
       src.start();
       this.roadNoise = src; this.roadGain = ng; this.roadFilter = nf;
+
+      /* صرير الكاوتش: ضجيج ضيق التردد بيتفتح مع الفرملة والانزلاق */
+      var sk = c.createBufferSource(); sk.buffer = buf; sk.loop = true;
+      var kf = c.createBiquadFilter(); kf.type = 'bandpass'; kf.frequency.value = 2400; kf.Q.value = 5.5;
+      var kg = c.createGain(); kg.gain.value = 0;
+      sk.connect(kf); kf.connect(kg); kg.connect(this.sfxBus);
+      sk.start();
+      this.skidGain = kg; this.skidFilter = kf;
     },
     setEngine: function (ratio, active) {
       if (!this.ctx || !this.engineGain) return;
@@ -90,6 +98,14 @@ window.AD = window.AD || {};
       }
     },
 
+    setSkid: function (amount) {
+      if (!this.ctx || !this.skidGain) return;
+      var a = Math.max(0, Math.min(1, amount));
+      var t = this.ctx.currentTime;
+      this.skidGain.gain.setTargetAtTime(a * 0.075, t, 0.06);
+      this.skidFilter.frequency.setTargetAtTime(1900 + a * 1500, t, 0.08);
+    },
+
     /* ---------- مؤثرات قصيرة ---------- */
     blip: function (freq, dur, type, gain, slide) {
       if (!this.on) return;
@@ -104,21 +120,36 @@ window.AD = window.AD || {};
       o.connect(g); g.connect(this.sfxBus);
       o.start(); o.stop(c.currentTime + dur + 0.02);
     },
+    /* البافر بيتعمل مرة ويتعاد استخدامه — الصدمات المتكررة كانت بتعمل بافر جديد كل مرة */
+    noiseBuf: {},
     noise: function (dur, gain, cutoff, hp) {
       if (!this.on) return;
       var c = this.init(); if (!c) return;
-      var len = Math.max(1, Math.floor(c.sampleRate * dur));
-      var buf = c.createBuffer(1, len, c.sampleRate);
-      var d = buf.getChannelData(0);
-      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
+      var key = dur + '|' + (cutoff || 0) + '|' + (hp ? 1 : 0);
+      var buf = this.noiseBuf[key];
+      if (!buf) {
+        var len = Math.max(1, Math.floor(c.sampleRate * dur));
+        buf = c.createBuffer(1, len, c.sampleRate);
+        var d = buf.getChannelData(0);
+        for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
+        this.noiseBuf[key] = buf;
+      }
       var src = c.createBufferSource(); src.buffer = buf;
       var f = c.createBiquadFilter(); f.type = hp ? 'highpass' : 'lowpass'; f.frequency.value = cutoff || 900;
       var g = c.createGain(); g.gain.value = gain || 0.3;
       src.connect(f); f.connect(g); g.connect(this.sfxBus); src.start();
     },
-    coin: function () { this.blip(880, 0.10, 'triangle', 0.07, 1.6); },
+    coin: function (combo) {
+      var st = Math.min(12, combo || 0);
+      this.blip(880 * Math.pow(1.0595, st), 0.10, 'triangle', 0.07, 1.6);
+    },
     fuel: function () { this.blip(320, 0.16, 'sine', 0.09, 1.9); },
-    crash: function () { this.noise(0.26, 0.32, 900); this.blip(90, 0.2, 'sine', 0.10, 0.5); },
+    crash: function (k) {
+      var g = 0.32 * (k === undefined ? 1 : k);
+      this.noise(0.26, g, 900);
+      this.noise(0.10, g * 0.8, 3200, true);
+      this.blip(90, 0.2, 'sine', 0.10 * (k === undefined ? 1 : k), 0.5);
+    },
     nitro: function () { this.blip(170, 0.36, 'sawtooth', 0.05, 3.2); },
     near: function () { this.noise(0.12, 0.10, 2600, true); },
     tap: function () { this.blip(520, 0.05, 'sine', 0.04); },

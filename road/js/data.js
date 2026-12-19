@@ -161,7 +161,7 @@ window.AD = window.AD || {};
       sky: '#e8c79a', sky2: '#c99a68', ground: '#ddbf90', ground2: '#c6a774', road: '#4b4f5a',
       decor: ['minaret', 'house', 'palm', 'tower'], accent: '#a8763a',
       weather: 'clear', radio: { name: 'إذاعة فاس', style: 'shile' },
-      challenge: { kind: 'speed', value: 25, label: 'امشي 25 ثانية فوق 120' },
+      challenge: { kind: 'speed', value: 15, label: 'امشي 15 ثانية فوق 90' },
       story: 'دار في فاس القديمة، الأكل خلص عندهم امبارح',
       voice: 'الأطلس ورايا، والرباط قربت.',
       beat: { tag: 'الطريق مقفول', text: 'الطريق من فاس كان مقفول، لفّيت من الجبل.' },

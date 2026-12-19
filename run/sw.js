@@ -3,7 +3,7 @@
    the phone is online, with the cached shell as the offline fallback.
    Everything else is cache-first (the whole game is a fixed set of files). */
 
-const VERSION = 'v3.2.0';
+const VERSION = 'v3.5.0';
 const PREFIX = 'run-ya-wahsh-';
 const CACHE = PREFIX + VERSION;
 
@@ -20,12 +20,7 @@ const SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    /* cache: 'reload' bypasses the browser's HTTP cache. GitHub Pages serves
-       these files with max-age=600, so without it a fresh worker can re-cache
-       an asset the HTTP cache still holds from the previous build. */
-    caches.open(CACHE)
-      .then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
   );
 });
 
@@ -49,7 +44,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req, { cache: 'no-cache' })
+      fetch(req)
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});

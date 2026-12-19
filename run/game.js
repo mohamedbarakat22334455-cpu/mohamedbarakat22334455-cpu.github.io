@@ -402,7 +402,8 @@
       if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     },
     setSpeed(speed) {
-      const k = clamp((speed - T.startSpeed) / (T.topSpeed - T.startSpeed), 0, 1);
+      const S0 = (typeof T3 !== 'undefined') ? T3 : T;
+      const k = clamp((speed - S0.startSpeed) / (S0.topSpeed - S0.startSpeed), 0, 1);
       this.bpm = 100 + k * 48;
       this.layer = k;
     },
@@ -931,6 +932,21 @@
     x.beginPath(); x.arc(sx, sy, 150, 0, 7); x.fill();
     x.fillStyle = '#FFF4CC';
     x.beginPath(); x.arc(sx, sy, 26, 0, 7); x.fill();
+
+    /* high cloud, baked once: soft warm streaks that give the sky depth */
+    const CL = [[0.16, 0.30, 1.15], [0.46, 0.17, 0.85], [0.78, 0.40, 1.0], [0.32, 0.46, 0.7], [0.90, 0.16, 0.6]];
+    for (const [fx, fy, fs] of CL) {
+      const cx0 = (W + pad * 2) * fx, cy0 = (HORIZON + pad * 2) * fy;
+      for (let i = -2; i <= 2; i++) {
+        const rr = 30 * fs * (1 - Math.abs(i) * 0.20);
+        x.globalAlpha = 0.30 - Math.abs(i) * 0.04;
+        x.fillStyle = '#FFF0D6';
+        x.beginPath();
+        x.ellipse(cx0 + i * 34 * fs, cy0 + Math.abs(i) * 5 * fs, rr * 1.7, rr * 0.58, 0, 0, 7);
+        x.fill();
+      }
+    }
+    x.globalAlpha = 1;
     skyCache = { c, pad };
   }
 
@@ -1148,6 +1164,30 @@
             g.fillRect(q0.x, q1.y, wq, hq);
           }
         }
+        /* the ground floor: a plinth in shade, then the lit shop windows */
+        const pl0 = quadPoint(front, 0, 0), pl1 = quadPoint(front, 1, 0), pl2 = quadPoint(front, 1, 0.115);
+        const plx = Math.min(pl0.x, pl1.x), plw = Math.abs(pl1.x - pl0.x);
+        const plh = Math.abs(pl1.y - pl2.y);
+        if (plw > 6) {
+          g.fillStyle = 'rgba(46,28,20,0.34)';
+          g.fillRect(plx, pl1.y - plh, plw, plh);
+          /* the sign band over the shops */
+          const sg0 = quadPoint(front, 0.02, 0.118), sg1 = quadPoint(front, 0.98, 0.150);
+          g.fillStyle = 'rgba(58,36,24,0.42)';
+          g.fillRect(Math.min(sg0.x, sg1.x), Math.min(sg0.y, sg1.y), Math.abs(sg1.x - sg0.x), Math.max(1, Math.abs(sg0.y - sg1.y)));
+          for (let s2 = 0; s2 < 3; s2++) {
+            const u0 = 0.09 + s2 * 0.31;
+            const q0 = quadPoint(front, u0, 0.028), q1 = quadPoint(front, u0 + 0.22, 0.098);
+            const sw2 = Math.max(1, q1.x - q0.x), sh2 = Math.max(1, q0.y - q1.y);
+            g.fillStyle = s2 === 1 ? 'rgba(60,40,28,0.55)' : (s2 % 2 ? 'rgba(255,212,138,0.52)' : 'rgba(255,232,176,0.40)');
+            g.fillRect(q0.x, q1.y, sw2, sh2);
+            if (s2 !== 1 && sh2 > 4) {
+              /* a warm pool of light spilling onto the pavement */
+              g.fillStyle = 'rgba(255,214,150,0.16)';
+              g.fillRect(q0.x, q0.y, sw2, Math.max(1, sh2 * 0.55));
+            }
+          }
+        }
         if (b.awning) {
           const aw0 = quadPoint(front, 0.06, 0.10), aw1 = quadPoint(front, 0.94, 0.10);
           g.strokeStyle = 'rgba(140,70,44,0.55)';
@@ -1155,6 +1195,40 @@
           g.beginPath(); g.moveTo(aw0.x, aw0.y); g.lineTo(aw1.x, aw1.y); g.stroke();
         }
       }
+    }
+  }
+
+  /* ---- the shoulder: dirt patches and the shadow the kerb throws ---------- */
+  const PATCHES = [];
+  (function seedPatches() {
+    const R = mulberry32(303);
+    for (let z = -400; z < FAR_Z + 400; z += 110) {
+      for (const side of [-1, 1]) {
+        if (R() < 0.42) continue;
+        PATCHES.push({ z: z + R() * 90, side: side, x: ROAD_HALF + 46 + R() * 250,
+          w: 34 + R() * 110, h: 0.06 + R() * 0.09, tone: R() });
+      }
+    }
+  })();
+
+  function drawGroundDetail(dist) {
+    const nz = -CAM_BACK + 60, fz = FAR_Z;
+    /* the kerb sits above the dirt and throws a soft shade onto it */
+    roadQuad(-ROAD_HALF - 74, -ROAD_HALF - 16, nz, fz, 'rgba(74,46,28,0.22)');
+    roadQuad(ROAD_HALF + 16, ROAD_HALF + 74, nz, fz, 'rgba(74,46,28,0.22)');
+    const span = FAR_Z + 800;
+    const off = ((dist % span) + span) % span;
+    for (let i = 0; i < PATCHES.length; i++) {
+      const p = PATCHES[i];
+      let z = p.z - off;
+      if (z < -400) z += span;
+      if (z < nz || z > fz) continue;
+      const q = proj(p.side * p.x, 0, z);
+      if (!q) continue;
+      const w2 = p.w * q.s, h2 = Math.max(1.2, w2 * (0.13 + p.h));
+      if (w2 < 2) continue;
+      g.fillStyle = p.tone > 0.5 ? 'rgba(112,80,54,0.22)' : 'rgba(206,170,122,0.20)';
+      g.beginPath(); g.ellipse(q.x, q.y, w2, h2, 0, 0, 7); g.fill();
     }
   }
 
@@ -1470,6 +1544,8 @@
     g.save();
     g.translate(x, feetY);
     if (st.tilt) g.rotate(st.tilt);
+    /* weight: he squashes when the feet land and stretches off the ground */
+    if (st.squash) g.scale(1 + st.squash * 0.11, 1 - st.squash * 0.15);
 
     /* the pool of shade he stands in, soft at the edges */
     const sw = (slide ? w * 2.0 : w * 1.05);
@@ -1768,12 +1844,17 @@
   };
 
   const T3 = {
-    startSpeed: 300, topSpeed: 620, rampSeconds: 30,
+    startSpeed: 300, topSpeed: 700, rampSeconds: 90,
     jumpV: 620, gUp: 1750, gDown: 2400, slideTime: 0.55,
     laneLerp: 12,
-    gapA: 0.0115, gapB: 0.00016, gapOnHit: 0.085, gapOnSandwich: 0.10,
+    gapA: 0.0115, gapB: 0.00016, gapMax: 0.030,
+    gapOnHit: 0.085, gapOnSandwich: 0.10, gapOnClean: 0.028,
     hitStop: 0.05, slowMoOnCatch: 0.32
   };
+
+  const DEV = /(\?|&)dev=1/.test(location.search);
+  let GOD = false;
+  const SPAWNLOG = [];
 
   const laneX = (i) => LANES[clamp(i, -1, 1) + 1];
   const metersOf = (d) => d / 26;
@@ -1793,13 +1874,17 @@
     G.speed = T3.startSpeed * 0.5;
     G.ents = []; G.dust = []; G.floats = []; G.clean = 0; G.cleanCd = 0;
     G.nextSpawn = 700; G.spawnGap = 820; G.nextSandwich = 2400;
+    lastFree = [-1, 0, 1]; lastDouble = false; rowsSinceDouble = 9;
     G.catchT = 0; G.flash = 0; G.hitStop = 0; G.slowMo = 1;
     G.paused = false; G.newBest = false; G.runCoins = 0;
     G.prevBestMeters = Save.data.bestMeters || 0;
+    G.bestTarget = Save.data.bestMeters || 0;
+    G.taughtRun = {};
+    G.beatBest = false;
     G.camX = 0; G.camShake = 0; G.camLean = 0; G.camBob = 0; G.prevX = null;
     const p = G.player;
     p.lane = 0; p.x = 0; p.y = 0; p.vy = 0; p.grounded = true; p.coyote = 0;
-    p.slideT = 0; p.slideCd = 0; p.pose = 'run'; p.phase = 0; p.tilt = 0; p.hurtT = 0; p.lastStep = 0;
+    p.slideT = 0; p.slideCd = 0; p.pose = 'run'; p.phase = 0; p.tilt = 0; p.hurtT = 0; p.lastStep = 0; p.squash = 0;
     In.clear();
     Save.data.runs = (Save.data.runs || 0) + 1;
     Save.save();
@@ -1808,6 +1893,7 @@
   function beginRun() {
     G.mode = 'run';
     G.speed = T3.startSpeed;
+    if (Sound.setSpeed) Sound.setSpeed(G.speed);
     Sound.startMusic();
   }
 
@@ -1833,37 +1919,100 @@
   }
 
   /* ---- spawning ---------------------------------------------------------- */
-  function spawnRow() {
-    const d = clamp(G.time / 45, 0, 1);
-    const lane = rndi(-1, 1);
-    const roll = Math.random();
-    if (roll < 0.52) {
-      /* traffic in one lane, coins in another: a decision, not a coin flip */
-      const kind = pick(['tuktuk', 'car', 'cart', 'bus', 'handcart']);
-      G.ents.push({ type: kind, x: laneX(lane), z: FAR_Z, t: 0, hit: false });
-      const free = [-1, 0, 1].filter((l) => l !== lane);
-      const cl = pick(free);
-      for (let i = 0; i < 4; i++) {
-        G.ents.push({ type: 'coin', x: laneX(cl), y: 34, z: FAR_Z + i * 120, t: 0, got: false });
-      }
-    } else if (roll < 0.78) {
-      /* a pothole to jump, with coins strung over it */
-      G.ents.push({ type: 'pothole', x: laneX(lane), z: FAR_Z, t: 0, hit: false });
-      for (let i = 0; i < 3; i++) {
-        G.ents.push({ type: 'coin', x: laneX(lane), y: 46 + i * 6, z: FAR_Z - 60 + i * 90, t: 0, got: false });
-      }
-    } else {
-      /* a barrier to slide under, coins low behind it */
-      G.ents.push({ type: 'barrier', x: laneX(lane), z: FAR_Z, t: 0, hit: false });
-      /* the coins take a lane the barrier is not in: the reward must never
-         be the thing that kills him */
-      const safe = [-1, 0, 1].filter((l) => l !== lane);
-      const cl = pick(safe);
-      for (let i = 0; i < 4; i++) {
-        G.ents.push({ type: 'coin', x: laneX(cl), y: 34, z: FAR_Z + i * 120, t: 0, got: false });
-      }
+  /* ---- the row planner ---------------------------------------------------
+     Difficulty is a reaction window in seconds, not a distance: the rows keep
+     roughly the same spacing in metres while the road speeds up, so the street
+     looks the same and arrives sooner. Every row leaves at least one lane you
+     can reach with one move, and a two-lane row is never followed by another
+     one that would need two. */
+  let lastFree = [-1, 0, 1];
+  let lastDouble = false;
+  let rowsSinceDouble = 9;
+
+  function reactionWindow(t) {
+    if (t < 12) return 2.35 - 0.030 * t;                 /* 2.35 -> 1.99 */
+    if (t < 40) return 1.99 - 0.0165 * (t - 12);         /* -> 1.53 */
+    if (t < 90) return 1.53 - 0.0102 * (t - 40);         /* -> 1.02 */
+    return Math.max(0.92, 1.02 - 0.0014 * (t - 90));     /* floor 0.92 */
+  }
+
+  const TRAFFIC_KINDS = ['tuktuk', 'car', 'cart', 'bus', 'handcart'];
+  const OBSTACLE = { tuktuk: 1, car: 1, cart: 1, bus: 1, handcart: 1, pothole: 1, barrier: 1 };
+
+  function coinLine(lane, n, y, z0) {
+    for (let i = 0; i < n; i++) {
+      G.ents.push({ type: 'coin', x: laneX(lane), y: y, z: (z0 || FAR_Z) + i * 120, t: 0, got: false });
     }
-    G.spawnGap = lerp(840, 660, d) + rnd(-60, 80);
+  }
+
+  function spawnRow() {
+    const t = G.time;
+    const win = reactionWindow(t);
+    const lanesAll = [-1, 0, 1];
+    /* nothing but single rows for the first twenty seconds: he has to learn
+       one thing before the road asks for two */
+    const pDouble = t < 20 ? 0 : t < 40 ? 0.12 : t < 90 ? 0.24 : 0.34;
+    const pCombo = t < 120 ? 0 : 0.10;
+    const canDouble = rowsSinceDouble >= 2;
+    const roll = Math.random();
+    let pattern;
+    let free;
+
+    if (roll < pCombo && canDouble && !lastDouble) {
+      /* slide under one, then jump the next, in a lane you had to pick */
+      pattern = 'combo';
+      const a = pick(lanesAll);
+      const b = pick(lanesAll.filter((l) => l !== a));
+      free = lanesAll.filter((l) => l !== a && l !== b);
+      G.ents.push({ type: 'barrier', x: laneX(a), z: FAR_Z, t: 0, hit: false });
+      G.ents.push({ type: 'pothole', x: laneX(b), z: FAR_Z - 520, t: 0, hit: false });
+      coinLine(free[0], 3, 34, FAR_Z - 300);
+    } else if (roll < pCombo + pDouble && canDouble && !lastDouble) {
+      /* two lanes shut, one way through */
+      pattern = 'double';
+      const sh = lanesAll.slice().sort(() => Math.random() - 0.5);
+      const blocked = sh.slice(0, 2);
+      free = lanesAll.filter((l) => blocked.indexOf(l) < 0);
+      /* never leave the only way through in the lane he is already using
+         if the road is fast: the row has to ask for something */
+      for (const l of blocked) {
+        const kind = pick(TRAFFIC_KINDS);
+        G.ents.push({ type: kind, x: laneX(l), z: FAR_Z, t: 0, hit: false });
+      }
+      coinLine(free[0], 5, 34, FAR_Z - 120);
+    } else {
+      pattern = 'single';
+      const kindRoll = Math.random();
+      const pBarrier = t < 40 ? 0.22 : 0.34;
+      let lane = pick(lanesAll);
+      /* keep a way through that is one move away */
+      if (lastDouble) {
+        const keep = lastFree[0];
+        const alt = lanesAll.filter((l) => l !== keep);
+        lane = pick(alt);
+      }
+      if (kindRoll < pBarrier) {
+        G.ents.push({ type: 'barrier', x: laneX(lane), z: FAR_Z, t: 0, hit: false });
+        const safe = lanesAll.filter((l) => l !== lane);
+        coinLine(pick(safe), 4, 34);
+      } else if (kindRoll < pBarrier + 0.36) {
+        G.ents.push({ type: 'pothole', x: laneX(lane), z: FAR_Z, t: 0, hit: false });
+        coinLine(lane, 3, 46, FAR_Z - 60);
+      } else {
+        const kind = pick(TRAFFIC_KINDS);
+        G.ents.push({ type: kind, x: laneX(lane), z: FAR_Z, t: 0, hit: false });
+        const safe = lanesAll.filter((l) => l !== lane);
+        coinLine(pick(safe), 4, 34);
+      }
+      free = lanesAll.filter((l) => l !== lane);
+    }
+
+    lastFree = free;
+    lastDouble = pattern === 'double';
+    rowsSinceDouble = pattern === 'double' ? 0 : rowsSinceDouble + 1;
+    G.spawnGap = Math.round(G.speed * win);
+    if (DEV) SPAWNLOG.push({ t: +G.time.toFixed(2), d: Math.round(G.dist), sp: Math.round(G.speed),
+      kind: pattern, lane: free.join(''), gap: G.spawnGap, win: +win.toFixed(2) });
   }
 
   function spawnSandwich() {
@@ -1891,6 +2040,7 @@
     p.grounded = false; p.coyote = 0;
     p.vy = T3.jumpV;
     p.pose = 'jump';
+    p.squash = -0.55;
     Sound.sfxJump && Sound.sfxJump();
     buzz(8);
     puff(0, 0, 4, 'rgba(236,220,186,1)');
@@ -1908,7 +2058,9 @@
   }
 
   function onHit(o) {
+    if (GOD) { o.hit = true; return; }
     o.hit = true;
+    G.clean = 0;
     G.gap -= T3.gapOnHit;
     G.hitStop = T3.hitStop;
     G.camShake = 7;
@@ -1945,8 +2097,10 @@
       p.vy -= gr * dt;
       p.y += p.vy * dt;
       if (p.y <= 0) {
+        const impact = clamp(-p.vy / 900, 0.25, 1);
         p.y = 0; p.vy = 0; p.grounded = true;
         p.pose = p.slideT > 0 ? 'slide' : 'run';
+        p.squash = 0.55 + 0.55 * impact;
         puff(0, 0, 5, 'rgba(240,224,192,1)');
         G.camShake = Math.max(G.camShake, 2.5);
       }
@@ -1960,6 +2114,8 @@
     }
     if (p.hurtT > 0) p.hurtT -= dt;
     if (p.grounded && p.slideT <= 0 && p.pose !== 'run') p.pose = 'run';
+    /* the squash settles back into the stride */
+    if (p.squash) { p.squash = lerp(p.squash, 0, 1 - Math.pow(0.0002, dt)); if (Math.abs(p.squash) < 0.02) p.squash = 0; }
     /* run cycle */
     const pace = Math.max(G.speed, 120) / 34;
     p.phase += dt * pace;
@@ -1985,9 +2141,12 @@
       const o = G.ents[i];
       o.z -= G.speed * dt;
       o.t += dt;
-      if (!o.passed && o.z < -85 && !o.hit && TRAFFIC[o.type] && TRAFFIC[o.type].kind) {
+      if (!o.passed && o.z < -85 && !o.hit && OBSTACLE[o.type]) {
         o.passed = true;
-        if (G.cleanCd <= 0) { G.clean = (G.clean || 0) + 1; Sound.sfxClean && Sound.sfxClean(G.clean); G.cleanCd = 1.0; }
+        G.gap = Math.min(1, G.gap + T3.gapOnClean);
+        G.clean = (G.clean || 0) + 1;
+        /* a chime every five clean rows, never a chime per row */
+        if (G.clean % 5 === 0) { Sound.sfxClean && Sound.sfxClean(G.clean / 5); floatText('نضيف!', '#BFE89A'); }
       }
       if (o.z < -520) { G.ents.splice(i, 1); continue; }
 
@@ -2028,11 +2187,39 @@
     G.time += dt;
     const k = clamp(G.time / T3.rampSeconds, 0, 1);
     G.speed = lerp(T3.startSpeed, T3.topSpeed, k);
+    /* the street picks up and so does the music: tempo and the tension layer ride the speed */
+    if (Sound.setSpeed) Sound.setSpeed(G.speed);
     G.dist += G.speed * dt;
     G.meters = metersOf(G.dist);
-    G.gap -= (T3.gapA + T3.gapB * G.time) * dt;
+    if (!GOD) G.gap -= Math.min(T3.gapMax, T3.gapA + T3.gapB * G.time) * dt;
     if (G.cleanCd > 0) G.cleanCd -= dt;
     if (G.gap <= 0) { G.gap = 0; caught(); return; }
+
+    /* the moment he goes past his own record, on the road, not just on the card */
+    if (!G.beatBest && G.bestTarget > 0 && G.meters >= G.bestTarget) {
+      G.beatBest = true;
+      floatText('رقم قياسي!', '#FFE6A8');
+      Sound.sfxUnlock && Sound.sfxUnlock();
+      G.flash = 0.10;
+    }
+
+    /* the first runs teach the three gestures on the road, once each, ever */
+    if (Save.data.taught == null) Save.data.taught = 0;
+    if (!G.taughtRun) G.taughtRun = {};
+    if (G.hintT <= 0.05) {
+      const HINT_AT = [[0.7, 'اسحب يمين أو شمال تغيّر الحارة', '↔', 1],
+                       [4.2, 'اسحب لفوق تنط الحفرة', '↑', 2],
+                       [7.8, 'اسحب لتحت تتزحلق تحت العلامة', '↓', 4]];
+      for (let i = 0; i < HINT_AT.length; i++) {
+        const h = HINT_AT[i];
+        if (G.taughtRun[i] || (Save.data.taught & h[3])) continue;
+        if (G.time < h[0]) break;
+        G.taughtRun[i] = 1;
+        Save.data.taught |= h[3]; Save.save();
+        showHint(h[1], 2.6, h[2]);
+        break;
+      }
+    }
 
     stepPlayer(dt);
     updateEnts(dt);
@@ -2073,7 +2260,6 @@
     }
     if (G.camShake > 0) G.camShake = Math.max(0, G.camShake - dt * 34);
     if (G.flash > 0) G.flash = Math.max(0, G.flash - dt * 2.4);
-    if (G.hintT > 0) G.hintT -= dt;
   }
 
   /* ---- render ------------------------------------------------------------ */
@@ -2087,11 +2273,35 @@
       g.translate(-W / 2, -H * 0.60);
     }
 
-    drawBackdrop(G.camX, G.dist);
-    drawGround();
-    drawSideBlocks(G.dist);
-    drawRoad(G.camX);
-    drawProps(G.dist);
+    const PT = DEV ? (window.__PT || (window.__PT = {})) : null;
+    let _t0 = PT ? performance.now() : 0;
+    const mark = (n) => { if (!PT) return; const t = performance.now(); const e = PT[n] || (PT[n] = [0, 0]); e[0] += t - _t0; e[1]++; _t0 = t; };
+    drawBackdrop(G.camX, G.dist); mark('backdrop');
+    drawGround(); drawGroundDetail(G.dist); mark('ground');
+    drawSideBlocks(G.dist); mark('blocks');
+    drawRoad(G.camX); mark('road');
+    drawProps(G.dist); mark('props');
+
+    /* speed you can see: streaks in the two side bands, stronger the faster he goes */
+    const sp01 = clamp((G.speed - T3.startSpeed) / (T3.topSpeed - T3.startSpeed), 0, 1);
+    if (sp01 > 0.12) {
+      g.strokeStyle = 'rgba(255,238,206,1)';
+      g.lineCap = 'round';
+      for (let i = 0; i < 14; i++) {
+        const side = i & 1;
+        const band = side ? W * (0.80 + ((i * 37) % 18) / 100) : W * (0.02 + ((i * 53) % 18) / 100);
+        const cyc = (G.dist * (0.0016 + (i % 4) * 0.0004) + i * 0.137) % 1;
+        const y = HORIZON + 40 + cyc * (H - HORIZON - 40);
+        const len = (34 + 96 * sp01) * (0.7 + ((i * 29) % 10) / 14);
+        g.globalAlpha = 0.20 * sp01 * (0.55 + ((i * 17) % 10) / 14);
+        g.lineWidth = 1.8 + 1.8 * sp01;
+        g.beginPath();
+        g.moveTo(band, y);
+        g.lineTo(band + (side ? len : -len) * 0.35, y + len);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+    }
 
     /* everything on the road, far to near */
     const sorted = G.ents.slice().sort((a, b) => b.z - a.z);
@@ -2118,7 +2328,7 @@
       const hurt = G.player.hurtT > 0 ? (Math.sin(G.player.hurtT * 60) > 0 ? 0.6 : 1) : 1;
       g.globalAlpha = hurt;
       drawRunnerBack(pp.x, pp.y, pp.s * 1.34, currentChar(), {
-        pose: G.player.pose, phase: G.player.phase, tilt: G.player.tilt
+        pose: G.player.pose, phase: G.player.phase, tilt: G.player.tilt, squash: G.player.squash
       });
       g.globalAlpha = 1;
     }
@@ -2143,6 +2353,7 @@
       g.fillRect(0, H - 150, W, 150);
     }
 
+    mark('ents');
     /* dust and floaters, in screen space near the player */
     if (pp) {
       for (const d of G.dust) {
@@ -2179,7 +2390,7 @@
 
   const $ = (id) => document.getElementById(id);
   function showScreen(id) {
-    ['screen-start', 'screen-over', 'screen-chars', 'screen-unlock', 'screen-pause'].forEach((s) => {
+    ['screen-start', 'screen-over', 'screen-chars', 'screen-unlock'].forEach((s) => {
       const el = $(s); if (el) el.classList.add('hidden');
     });
     if (id) { const el = $(id); if (el) el.classList.remove('hidden'); }
@@ -2195,43 +2406,23 @@
 
   function updateHud() {
     const m = $('hud-meters'); if (m) m.textContent = Math.round(G.meters);
-    const hb = $('hud-best');
-    if (hb) hb.textContent = (Save.data.bestMeters || 0) > 0 ? '\u0623\u062d\u0633\u0646 ' + Save.data.bestMeters + ' \u0645' : '';
     const c = $('hud-coins'); if (c) c.textContent = G.coins;
     const b = $('breath-fill'); if (b) b.style.width = (clamp(G.gap, 0, 1) * 100).toFixed(1) + '%';
   }
 
-  function pauseRun() {
-    if (G.mode !== 'run' || G.paused) return;
-    G.paused = true;
-    showHint('', 0);
-    const b = $('btn-sound2'); if (b) b.textContent = Save.data.sound ? '\u{1F50A}' : '\u{1F507}';
-    showScreen('screen-pause');
-  }
-  function resumeRun() {
-    if (!G.paused) return;
-    G.paused = false;
-    showScreen(null);
-    Sound.resume && Sound.resume();
-  }
-  function quitToMenu() {
-    G.paused = false;
-    showStart();
-  }
-
-  function showHint(text, secs) {
+  function showHint(text, secs, glyph) {
     const el = $('hint'), t = $('hint-text'), gs = $('hint-gesture');
     if (!el) return;
-    if (gs) { gs.className = 'gesture'; gs.innerHTML = ''; }
+    if (gs) { gs.className = glyph ? 'gesture arrow' : 'gesture'; gs.innerHTML = ''; if (glyph) gs.textContent = glyph; }
     if (t) t.textContent = text;
     if (text) el.classList.add('show'); else el.classList.remove('show');
     G.hint = text; G.hintT = secs || 2;
   }
   function tickHint(dt) {
-    if (G.hintT > 0) {
-      G.hintT -= dt;
-      if (G.hintT <= 0) { const el = $('hint'); if (el) el.classList.remove('show'); }
-    }
+    if (G.hintT > 0) G.hintT -= dt;
+    /* one owner for the timer: whoever crosses zero hides it, and if it is
+       already past zero the pill still comes down */
+    if (G.hintT <= 0) { const el = $('hint'); if (el && el.classList.contains('show')) el.classList.remove('show'); }
   }
 
   /* ---- character cards (kept from v2) ------------------------------------ */
@@ -2390,21 +2581,6 @@
     'العيش برد وهو لسه في إيدك'
   ];
 
-  let autoPausedByOrientation = false;
-  function syncOrientation() {
-    const land = window.innerWidth > window.innerHeight;
-    document.body.classList.toggle('landscape', land);
-    if (land) {
-      if (G.mode === 'run' && !G.paused) { G.paused = true; autoPausedByOrientation = true; }
-    } else if (autoPausedByOrientation) {
-      autoPausedByOrientation = false;
-      if (G.mode === 'run') G.paused = false;
-    }
-  }
-
-  window.addEventListener('resize', syncOrientation);
-  window.addEventListener('orientationchange', syncOrientation);
-
   function showStart() {
     G.mode = 'start';
     hideHud();
@@ -2549,12 +2725,18 @@
       const onPause = (e) => {
         e.preventDefault(); e.stopPropagation();
         if (G.mode !== 'run') return;
-        if (G.paused) resumeRun(); else pauseRun();
+        if (G.paused) { G.paused = false; showHint('', 0); }
+        else { G.paused = true; showHint('واقف — دوس في أي حتة تكمل', 99); }
       };
       pauseBtn.addEventListener('touchstart', onPause, { passive: false });
       pauseBtn.addEventListener('mousedown', onPause);
     }
-
+    /* tapping the street while paused resumes, and never jumps him */
+    const onStreet = (e) => {
+      if (G.paused) { e.preventDefault(); G.paused = false; showHint('', 0); }
+    };
+    app.addEventListener('touchstart', onStreet, { passive: false });
+    app.addEventListener('mousedown', onStreet);
   }
 
   function bindScreens() {
@@ -2565,14 +2747,6 @@
     on('btn-chars2', showChars);
     on('btn-home', showStart);
     on('btn-again', () => { startRun(); hideHud(); showHud(); showScreen(null); });
-    on('btn-resume', resumeRun);
-    on('btn-restart', () => { G.paused = false; showScreen(null); startRun(); hideHud(); showHud(); });
-    on('btn-quit', quitToMenu);
-    on('btn-sound2', () => {
-      Sound.setOn(!Save.data.sound);
-      const a = $('btn-sound2'); if (a) a.textContent = Save.data.sound ? '\u{1F50A}' : '\u{1F507}';
-      const b = $('btn-sound'); if (b) b.textContent = Save.data.sound ? '\u{1F50A}' : '\u{1F507}';
-    });
     on('btn-unlock-ok', showChars);
     on('btn-sound', () => {
       Save.data.sound = !Save.data.sound; Save.save();
@@ -2640,12 +2814,17 @@
 
   function init() {
     Save.load();
+    /* a small phone starts below full resolution and the adapter climbs back
+       up if it can afford it, instead of starting sharp and stuttering */
+    const cores = navigator.hardwareConcurrency || 4;
+    const mem = navigator.deviceMemory || 4;
+    if (cores <= 4 || mem <= 3) dprCap = 1.45;
     resize();
     bindSwipe();
     bindScreens();
     window.addEventListener('resize', () => { resize(); });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) { if (G.mode === 'run') { autoPausedByOrientation = false; if (G.paused) G.paused = false; pauseRun(); } }
+      if (document.hidden) { if (G.mode === 'run') { G.paused = true; showHint('دوس تكمل', 3.0); } }
       else if (G.mode === 'run' && !G.paused) Sound.startMusic();
     });
     showStart();
@@ -2656,7 +2835,7 @@
       });
     }
     window.__RUN = {
-      version: '3.2.0',
+      version: '3.5.0',
       /* debug: draw any character at any size, for looking closely */
       art: (id, size) => {
         const cv = document.createElement('canvas');
@@ -2664,6 +2843,13 @@
         drawCharArt(cv, charById(id), cv.width);
         return cv.toDataURL();
       },
+      dev: (() => {
+        const D = /(\?|&)dev=1/.test(location.search);
+        return D ? { god: (v) => { GOD = !!v; return GOD; }, log: () => SPAWNLOG, clear: () => { SPAWNLOG.length = 0; },
+          snd: () => ({ bpm: +Sound.bpm.toFixed(1), layer: +Sound.layer.toFixed(2), playing: Sound.playing }),
+          best: (v) => { Save.data.bestMeters = v; G.bestTarget = v; G.beatBest = false; return v; },
+          dpr: () => +dprCap.toFixed(2) } : undefined;
+      })(),
       state: () => ({
         mode: G.mode, t: +G.time.toFixed(2), meters: +G.meters.toFixed(1), coins: G.coins,
         gap: +G.gap.toFixed(3), speed: Math.round(G.speed), paused: G.paused,
@@ -2673,6 +2859,6 @@
     };
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { init(); syncOrientation(); });
-  else { init(); syncOrientation(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
